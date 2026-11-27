@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-  Tests and publishes the web app into a local folder: a framework-dependent, portable build
-  (runs with `dotnet Skod.Web.dll` on any OS/CPU that has the ASP.NET Core 10 runtime).
+  Tests and publishes the web app into a local folder: a framework-dependent linux-x64 build
+  (runs with `dotnet Skod.Web.dll` on a 64-bit Intel/AMD Linux server with the ASP.NET Core 10 runtime).
 .EXAMPLE
   ./build.ps1                          # -> dist/skodsborg
   ./build.ps1 -Output D:\out\skod -SkipTests
@@ -13,7 +13,8 @@ param(
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$Output = [IO.Path]::GetFullPath($Output)
+# Resolve against PowerShell's current location; .NET's GetFullPath uses the process directory, which `cd` doesn't change.
+$Output = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Output)
 
 if (-not $SkipTests) {
     Write-Host '==> Testing'
@@ -29,6 +30,6 @@ if (Test-Path $Output) {
 }
 
 Write-Host "==> Publishing to $Output"
-dotnet publish (Join-Path $PSScriptRoot 'src/Skod.Web') -c Release --runtime linux-x86 --no-self-contained -p:UseAppHost=false -o $Output --nologo -v q
+dotnet publish (Join-Path $PSScriptRoot 'src/Skod.Web') -c Release --runtime linux-x64 --no-self-contained -p:UseAppHost=false -o $Output --nologo -v q
 
 Write-Host "Done. Deploy with: deploy/deploy.ps1 '$Output'"

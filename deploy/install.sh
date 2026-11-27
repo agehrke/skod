@@ -12,12 +12,12 @@ if ! /usr/bin/dotnet --list-runtimes 2>/dev/null | grep -q '^Microsoft.AspNetCor
   exit 1
 fi
 
-# App files: unpack next to the live version, then swap.
+# App files: unpack next to the live version, then swap. They're owned by the deploying user;
+# world-readable so the service (a DynamicUser that can't write there anyway) can load them.
 sudo rm -rf "$APP.new"
-sudo mkdir -p "$APP.new"
-sudo tar -xzf "$STAGE/app.tgz" -C "$APP.new" --no-same-owner
-sudo chown -R root:root "$APP.new"
-sudo chmod -R u=rwX,go=rX "$APP.new"
+sudo install -d -o "$(id -un)" -g "$(id -gn)" "$APP.new"
+tar -xzf "$STAGE/app.tgz" -C "$APP.new" --no-same-owner --no-same-permissions
+chmod -R u=rwX,go=rX "$APP.new"
 
 # systemd unit.
 if ! sudo cmp -s "$STAGE/skod.service" /etc/systemd/system/skod.service; then

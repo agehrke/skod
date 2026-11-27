@@ -9,7 +9,7 @@ The app is published framework-dependent, so the server needs the **ASP.NET Core
 | | |
 |---|---|
 | Server | `you@your-vps.example.com` (hard-coded in `deploy.ps1`) |
-| App | `/opt/apps/skodsborg`, previous version in `/opt/apps/skodsborg.old` |
+| App | `/opt/apps/skodsborg`, previous version in `/opt/apps/skodsborg.old`; files owned by the deploying user, read-only to the service |
 | Data | `/var/lib/skod` (a symlink to `/var/lib/private/skod`) |
 | Caddy site | `/etc/caddy/sites/skodsborg.caddy` |
 | Service | `skod` (`/etc/systemd/system/skod.service`) |
@@ -32,7 +32,7 @@ The first deploy does everything else: it installs and enables the systemd unit.
 ./build.ps1                          # tests, then publishes to dist/skodsborg
 deploy/deploy.ps1 dist/skodsborg     # installs that folder on the VPS
 ```
-- `build.ps1` options: `-Output <folder>`, `-SkipTests`. The build is portable (no OS/CPU-specific files), so the same output runs on x64 and ARM.
+- `build.ps1` options: `-Output <folder>`, `-SkipTests`. The build targets `linux-x64` (only that platform's native SQLite library is included); for an ARM server, change `--runtime` in `build.ps1` to `linux-arm64`.
 - `deploy.ps1` uploads the build together with `install.sh`, `skod.service` and `skodsborg.caddy`, then runs `install.sh` over `ssh -t` so sudo can prompt for your password. `install.sh`:
   - unpacks the build into `/opt/apps/skodsborg`, moving the current version to `skodsborg.old`;
   - updates the systemd unit if it changed;
