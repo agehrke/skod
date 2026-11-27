@@ -5,7 +5,7 @@ using Skod.Web.Services;
 
 namespace Skod.Web.Pages;
 
-public class IndexModel(TrybeAccessFactory trybeFactory, ILogger<IndexModel> log) : PageModel
+public class IndexModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule, ILogger<IndexModel> log) : PageModel
 {
     TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
 
@@ -36,7 +36,7 @@ public class IndexModel(TrybeAccessFactory trybeFactory, ILogger<IndexModel> log
 
         try
         {
-            var scheduleTask = Trybe.GetScheduleAsync();
+            var scheduleTask = Trybe.GetScheduleAsync(schedule);
             var mineTask = Trybe.GetMyBookingsAsync();
             var (sessions, mine) = (await scheduleTask, await mineTask);
 
@@ -77,7 +77,7 @@ public class IndexModel(TrybeAccessFactory trybeFactory, ILogger<IndexModel> log
 
         try
         {
-            var result = await Trybe.BookAsync(row.Session);
+            var result = await Trybe.BookAsync(row.Session, schedule);
             log.LogInformation("Booked {Session} ({Ref}, waitlisted: {Waitlisted})", row.Session.Id, result.OrderRef, result.Waitlisted);
             var fresh = await FindRow(id) ?? row;
             return Partial("_SessionRow", fresh with
@@ -98,7 +98,7 @@ public class IndexModel(TrybeAccessFactory trybeFactory, ILogger<IndexModel> log
 
     async Task<SessionRowModel?> FindRow(string id)
     {
-        var session = (await Trybe.GetScheduleAsync()).FirstOrDefault(s => s.Id == id);
+        var session = (await Trybe.GetScheduleAsync(schedule)).FirstOrDefault(s => s.Id == id);
         if (session is null) return null;
         return Row(session, await Trybe.GetMyBookingsAsync(), await Trybe.GetFavoritesAsync());
     }

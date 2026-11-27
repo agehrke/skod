@@ -4,7 +4,7 @@ using Skod.Web.Services;
 
 namespace Skod.Web.Pages;
 
-public class BookingsModel(TrybeAccessFactory trybeFactory, ILogger<BookingsModel> log) : PageModel
+public class BookingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule, ILogger<BookingsModel> log) : PageModel
 {
     TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
 
@@ -41,7 +41,7 @@ public class BookingsModel(TrybeAccessFactory trybeFactory, ILogger<BookingsMode
 
         try
         {
-            await Trybe.CancelAsync(row.Item);
+            await Trybe.CancelAsync(row.Item, schedule);
             log.LogInformation("Cancelled item {Item} of order {Order}", row.Item.ItemId, row.Item.OrderRef);
             var fresh = await FindRow(item);
             return Partial("_BookingRow", (fresh ?? row) with

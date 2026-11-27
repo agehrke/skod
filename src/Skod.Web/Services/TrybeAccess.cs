@@ -18,10 +18,10 @@ public static class UserClaims
 }
 
 /// <summary>Creates a <see cref="TrybeAccess"/> for one user. Page models create one per request.</summary>
-public sealed class TrybeAccessFactory(UserStore store, CredentialProtector protector, ScheduleCache schedule,
+public sealed class TrybeAccessFactory(UserStore store, CredentialProtector protector,
     IMemoryCache cache, UserLocks locks, TrybeHttp http, ILogger<TrybeAccess> log)
 {
-    public TrybeAccess For(string userId) => new(userId, store, protector, schedule, cache, locks, http, log);
+    public TrybeAccess For(string userId) => new(userId, store, protector, cache, locks, http, log);
 }
 
 /// <summary>
@@ -35,7 +35,6 @@ public sealed class TrybeAccess
 
     readonly UserStore _store;
     readonly CredentialProtector _protector;
-    readonly ScheduleCache _schedule;
     readonly IMemoryCache _cache;
     readonly UserLocks _locks;
     readonly ILogger<TrybeAccess> _log;
@@ -49,13 +48,12 @@ public sealed class TrybeAccess
     string? _persistedJson;
     int _generation;
 
-    public TrybeAccess(string userId, UserStore store, CredentialProtector protector, ScheduleCache schedule,
+    public TrybeAccess(string userId, UserStore store, CredentialProtector protector,
         IMemoryCache cache, UserLocks locks, TrybeHttp http, ILogger<TrybeAccess> log)
     {
         UserId = userId;
         _store = store;
         _protector = protector;
-        _schedule = schedule;
         _cache = cache;
         _locks = locks;
         _log = log;
@@ -72,10 +70,11 @@ public sealed class TrybeAccess
 
     public static (DateOnly From, DateOnly To) Window => (Clock.Today, Clock.Today.AddDays(DaysAhead - 1));
 
-    public Task<List<Session>> GetScheduleAsync()
+    /// <summary>The schedule for <see cref="Window"/>, shared by all users through <paramref name="schedule"/>.</summary>
+    public Task<List<Session>> GetScheduleAsync(ScheduleCache schedule)
     {
         var (from, to) = Window;
-        return _schedule.GetAsync(from, to, () => RunAsync(c => c.GetScheduleAsync(from, to)));
+        return schedule.GetAsync(from, to, () => RunAsync(c => c.GetScheduleAsync(from, to)));
     }
 
     public async Task<List<Order>> GetOrdersAsync(bool previous = false)
@@ -99,7 +98,8 @@ public sealed class TrybeAccess
 
     // ------------------------------------------------------------------ writes
 
-    public async Task<BookingResult> BookAsync(Session session)
+    /// <summary>Books <paramref name="session"/> and clears <paramref name="schedule"/>, since places left changed.</summary>
+    public async Task<BookingResult> BookAsync(Session session, ScheduleCache schedule)
     {
         using var _ = await _locks.AcquireAsync(UserId);
         var me = (await GetUserAsync()).ToMe();
@@ -109,11 +109,12 @@ public sealed class TrybeAccess
         }
         finally
         {
-            InvalidateAfterChange();
+            InvalidateAfterChange(schedule);
         }
     }
 
-    public async Task CancelAsync(OrderItem item)
+    /// <summary>Cancels <paramref name="item"/> and clears <paramref name="schedule"/>, since places left changed.</summary>
+    public async Task CancelAsync(OrderItem item, ScheduleCache schedule)
     {
         using var _ = await _locks.AcquireAsync(UserId);
         try
@@ -126,7 +127,7 @@ public sealed class TrybeAccess
         }
         finally
         {
-            InvalidateAfterChange();
+            InvalidateAfterChange(schedule);
         }
     }
 
@@ -142,15 +143,20 @@ public sealed class TrybeAccess
             // Best effort: the Trybe session is dropped below either way.
         }
         await _store.SignOutAsync(UserId);
-        InvalidateAfterChange();
+        InvalidateOrdersCache();
     }
 
-    void InvalidateAfterChange()
+    void InvalidateAfterChange(ScheduleCache schedule)
+    {
+        InvalidateOrdersCache();
+        var (from, to) = Window;
+        schedule.Invalidate(from, to); // remaining capacity changed
+    }
+
+    void InvalidateOrdersCache()
     {
         _cache.Remove(OrdersKey(false));
         _cache.Remove(OrdersKey(true));
-        var (from, to) = Window;
-        _schedule.Invalidate(from, to); // remaining capacity changed
     }
 
     string OrdersKey(bool previous) => $"orders:{UserId}:{previous}";

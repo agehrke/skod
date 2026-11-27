@@ -8,7 +8,7 @@ namespace Skod.Web.Pages;
 
 public sealed record FavOption(FavoriteKind Kind, string Id, string Name, int Upcoming, bool On);
 
-public class SettingsModel(TrybeAccessFactory trybeFactory, UserStore store) : PageModel
+public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule, UserStore store) : PageModel
 {
     TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
 
@@ -26,7 +26,7 @@ public class SettingsModel(TrybeAccessFactory trybeFactory, UserStore store) : P
         List<Session> sessions;
         try
         {
-            sessions = await Trybe.GetScheduleAsync();
+            sessions = await Trybe.GetScheduleAsync(schedule);
         }
         catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
         {
