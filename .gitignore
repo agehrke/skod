@@ -1,0 +1,6 @@
+.env
+*.har
+bin/
+obj/
+.vs/
+*.user
