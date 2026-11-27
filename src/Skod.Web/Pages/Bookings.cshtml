@@ -1,0 +1,39 @@
+@page "/bookings"
+@model BookingsModel
+@{
+    ViewData["Title"] = "Bookings";
+    ViewData["Heading"] = "Your bookings";
+}
+
+<nav class="segmented" hx-boost="true">
+    <a href="/bookings" class="@(Model.Previous ? "" : "on")">Upcoming</a>
+    <a href="/bookings?previous=true" class="@(Model.Previous ? "on" : "")">Previous</a>
+</nav>
+
+@if (Model.Error is { } error)
+{
+    <p class="msg msg-error">@error</p>
+}
+else if (Model.Rows.Count == 0)
+{
+    <div class="empty">
+        <p>@(Model.Previous ? "No previous bookings." : "No upcoming bookings.")</p>
+        @if (!Model.Previous)
+        {
+            <a class="btn btn-primary" href="/" hx-boost="true">Find a class</a>
+        }
+    </div>
+}
+else
+{
+    @if (Model.DuplicateCount > 0)
+    {
+        <p class="msg msg-warn">You hold some classes more than once (marked “Duplicate”). Cancel the extra ones to free the spot for someone else.</p>
+    }
+    <ul class="rows">
+        @foreach (var row in Model.Rows)
+        {
+            <partial name="_BookingRow" model="row" />
+        }
+    </ul>
+}

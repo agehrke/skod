@@ -1,12 +1,37 @@
-namespace Skod;
+namespace Skod.Cli;
 
-public sealed record Credentials(string Email, string Password)
+/// <summary>Credentials and session cache for the command-line tool.</summary>
+static class CliConfig
 {
+    public static readonly string SessionFile = Path.Combine(
+        Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "skod", "cookies.json");
+
+    public static TrybeSession LoadSession() =>
+        TrybeSession.Deserialize(File.Exists(SessionFile) ? File.ReadAllText(SessionFile) : null);
+
+    public static void SaveSession(TrybeSession session)
+    {
+        try
+        {
+            Directory.CreateDirectory(Path.GetDirectoryName(SessionFile)!);
+            File.WriteAllText(SessionFile, session.Serialize());
+        }
+        catch (IOException)
+        {
+            // Not fatal; the next run logs in again.
+        }
+    }
+
+    public static void DeleteSession()
+    {
+        if (File.Exists(SessionFile)) File.Delete(SessionFile);
+    }
+
     /// <summary>
     /// Reads TRYBE_EMAIL / TRYBE_PASSWORD from the environment, falling back to the first .env file
     /// found walking up from the current directory or from the executable's directory.
     /// </summary>
-    public static Credentials Load()
+    public static Credentials LoadCredentials()
     {
         var file = FindDotEnv();
         var values = file is null ? new Dictionary<string, string>() : ParseDotEnv(file);

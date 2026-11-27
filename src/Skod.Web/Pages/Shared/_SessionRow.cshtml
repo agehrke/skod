@@ -1,0 +1,70 @@
+@model SessionRowModel
+@{
+    var s = Model.Session;
+    var mine = Model.Mine;
+    var name = Fmt.ClassName(s.SessionType.Name);
+    var target = "#" + Model.DomId;
+}
+<li id="@Model.DomId" class="row @(s.IsFull ? "is-full" : "") @(mine != null ? "is-mine" : "") @(Model.Started ? "is-started" : "")">
+    <div class="row-main">
+        <div class="time">
+            @Clock.Time(s.StartTime)
+            <small>@Fmt.Minutes(s) min</small>
+        </div>
+        <div class="info">
+            <div class="name">
+                @if (Model.Favorite)
+                {
+                    <span class="star" aria-label="Favourite">★</span>
+                }
+                @name
+            </div>
+            <div class="sub">@s.Practitioner?.Name</div>
+        </div>
+        <div class="side">
+            @if (mine != null)
+            {
+                <a class="badge @(mine.IsWaitlist ? "badge-wait" : "badge-ok")" href="/bookings" hx-boost="true">@(mine.IsWaitlist ? "Waitlist" : "Booked ✓")</a>
+            }
+            else
+            {
+                <span class="cap @Fmt.CapacityClass(s)">@Fmt.Capacity(s)</span>
+                @if (Model.CanBook && Model.State is RowState.Normal or RowState.Error)
+                {
+                    <button type="button" class="btn btn-sm @(s.IsFull ? "btn-ghost" : "btn-primary")"
+                            hx-get="/?handler=Confirm&id=@s.Id" hx-target="@target" hx-swap="outerHTML">
+                        @(s.IsFull ? "Waitlist" : "Book")
+                    </button>
+                }
+                else if (Model.Started)
+                {
+                    <span class="muted small">Started</span>
+                }
+            }
+        </div>
+    </div>
+
+    @if (Model.State == RowState.Confirm)
+    {
+        <div class="confirm">
+            @foreach (var w in Model.Warnings)
+            {
+                <p class="warn">@w</p>
+            }
+            <p>@(s.IsFull ? "Join the waitlist for" : "Book") <strong>@name</strong> with @(s.Practitioner?.Name ?? "?"), @Fmt.When(s.StartTime)?</p>
+            <div class="actions">
+                <button type="button" class="btn btn-primary" hx-post="/?handler=Book&id=@s.Id" hx-target="@target" hx-swap="outerHTML"
+                        hx-disabled-elt="find button, next button">
+                    <span class="when-idle">Yes, @(s.IsFull ? "join waitlist" : "book it")</span>
+                    <span class="when-busy">Booking…</span>
+                </button>
+                <button type="button" class="btn btn-ghost" hx-get="/?handler=Row&id=@s.Id" hx-target="@target" hx-swap="outerHTML">Cancel</button>
+            </div>
+        </div>
+    }
+
+    @if (Model.Message is { } msg)
+    {
+        <p class="msg @(Model.State == RowState.Error ? "msg-error" : "msg-ok")">@msg</p>
+    }
+</li>

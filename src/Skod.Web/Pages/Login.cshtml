@@ -1,0 +1,41 @@
+@page "/login"
+@model LoginModel
+@{
+    ViewData["Title"] = "Sign in";
+}
+
+<section class="login">
+    <h1>Book your classes</h1>
+    <p class="muted">Sign in with your Kurhotel Skodsborg account (the same email and password as on skodsborg.try.be).</p>
+
+    @if (Model.Notice is { } notice)
+    {
+        <p class="msg msg-info">@notice</p>
+    }
+    @if (Model.Error is { } error)
+    {
+        <p class="msg msg-error">@error</p>
+    }
+
+    <form method="post" class="stack">
+        <input type="hidden" asp-for="ReturnUrl" />
+        <label>
+            <span>Email</span>
+            <input asp-for="Email" type="email" autocomplete="username" inputmode="email" autocapitalize="none" required />
+        </label>
+        <label>
+            <span>Password</span>
+            <input asp-for="Password" type="password" autocomplete="current-password" required />
+        </label>
+        <label class="check">
+            <input asp-for="KeepSignedIn" type="checkbox" />
+            <span>
+                Keep me signed in
+                <small class="muted">Your password is stored encrypted on this server so you are signed in to Skodsborg again automatically. You can turn this off at any time.</small>
+            </span>
+        </label>
+        <button type="submit" class="btn btn-primary btn-block">Sign in</button>
+    </form>
+
+    <p class="fineprint">An unofficial app. It does nothing you couldn't do on skodsborg.try.be yourself.</p>
+</section>

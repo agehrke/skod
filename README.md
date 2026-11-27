@@ -1,24 +1,53 @@
 # skod
 
-A command-line tool for booking classes at Kurhotel Skodsborg (skodsborg.try.be), so you don't need the website. See [API.md](API.md) for how the site works under the hood.
+Book classes at Kurhotel Skodsborg (skodsborg.try.be) without fighting the website. There's a phone-friendly web app and a command-line tool. [API.md](API.md) describes how the site works under the hood.
 
-## Setup
-Requires the .NET 10 SDK. Put your login in `.env` in this folder, or in environment variables:
+```
+src/Skod.Core          Trybe client, HTML scraping, models (shared)
+src/Skod.Web           ASP.NET Core Razor Pages + htmx web app (PWA)
+src/Skod               CLI
+tests/Skod.Core.Tests  scraper/date parsing tests against sanitized real pages
+```
+Requires the .NET 10 SDK. Run the tests with `dotnet test`.
+
+## Web app
+```
+dotnet run --project src/Skod.Web     # https://localhost:7180
+```
+- Sign in with your Skodsborg email and password. Each person uses their own account.
+- **Schedule:** 14 days ahead, with places left, your bookings marked, search, and ★ Favourites and Free spots filters. Booking and joining a waitlist take two taps and ask for confirmation.
+- **Bookings:** upcoming and previous bookings, with cancel or leave-waitlist buttons and duplicates flagged.
+- **Favourites:** star class types and instructors, and optionally show only favourites by default.
+- **Add to the home screen** (Safari → Share → Add to Home Screen) and it opens full-screen like an app.
+
+### How sign-in works
+- The server logs in to skodsborg.try.be on the user's behalf and keeps that site's session cookies encrypted (ASP.NET Data Protection) in SQLite. The browser only gets the app's own cookie.
+- **Keep me signed in** (optional) also stores the password encrypted, so the server can log in again silently when the Trybe session expires after about 2 hours of inactivity. Without it, the user is asked to sign in again. Users can remove a stored password under Favourites → Account.
+- Login attempts are rate-limited per IP and per email. Every POST is protected against CSRF.
+
+### Configuration (`appsettings.json` or environment variables such as `Skod__DataDir`)
+| Key | Default | |
+|---|---|---|
+| `Skod:DataDir` | `data` | SQLite database and Data Protection keys. **Back this up.** If the keys are lost, everyone has to sign in again. |
+| `Skod:BehindProxy` | `false` | Set to `true` when TLS ends at a reverse proxy, so the scheme and client IP are correct. |
+
+Before hosting it publicly:
+- Serve it over HTTPS only.
+- Keep `DataDir` on persistent storage. A host that scales to zero and loses its disk will sign everyone out.
+- On Linux, consider encrypting the keys at rest (`ProtectKeysWithCertificate`).
+
+## CLI
+Put your login in `.env` in this folder, or in environment variables:
 ```
 TRYBE_EMAIL=you@example.com
 TRYBE_PASSWORD=...
 ```
-Build:
-```
-dotnet build src/Skod
-```
-Or publish a single exe and put it on your PATH:
+Build it with `dotnet build src/Skod`, or publish a single exe for your PATH:
 ```
 dotnet publish src/Skod -c Release -r win-x64 --self-contained false -p:PublishSingleFile=true -o dist
 ```
-If you use the published exe from another folder, set the environment variables, because it won't find the `.env` file in this folder.
+The published exe won't find this folder's `.env`, so set the environment variables instead.
 
-## Usage
 ```
 skod list                     # the next 7 days
 skod list tue cross           # Tuesday, classes or instructors matching "cross"

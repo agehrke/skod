@@ -1,0 +1,11 @@
+@model FavOption
+<button type="button" class="fav @(Model.On ? "on" : "")" aria-pressed="@(Model.On ? "true" : "false")"
+        hx-post="/settings?handler=Toggle" hx-vals='@System.Text.Json.JsonSerializer.Serialize(new { kind = Model.Kind.ToString(), id = Model.Id, name = Model.Name, upcoming = Model.Upcoming })'
+        hx-swap="outerHTML">
+    <span class="fav-star">@(Model.On ? "★" : "☆")</span>
+    <span class="fav-name">@Model.Name</span>
+    @if (Model.Upcoming > 0)
+    {
+        <span class="fav-count">@Model.Upcoming</span>
+    }
+</button>

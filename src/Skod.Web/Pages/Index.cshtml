@@ -1,0 +1,78 @@
+@page
+@model IndexModel
+@{
+    ViewData["Title"] = "Schedule";
+    ViewData["Heading"] = Fmt.LongDay(Model.Selected);
+}
+
+<nav class="days" hx-boost="true" aria-label="Day">
+    @foreach (var d in Model.Days)
+    {
+        <a href="@Model.Link(day: d)" class="day @(d == Model.Selected ? "selected" : "") @(d.DayOfWeek is DayOfWeek.Saturday or DayOfWeek.Sunday ? "weekend" : "")"
+           aria-current="@(d == Model.Selected ? "date" : null)">
+            <span class="wd">@(d == Clock.Today ? "Today" : Fmt.Weekday(d))</span>
+            <span class="dn">@d.Day</span>
+            <span class="dot @(Model.BookedDays.Contains(d) ? "on" : "")"></span>
+        </a>
+    }
+</nav>
+
+<form id="filters" class="filters" method="get" action="/" hx-boost="true">
+    @if (Model.Selected != Clock.Today)
+    {
+        <input type="hidden" name="day" value="@Fmt.Iso(Model.Selected)" />
+    }
+    @if (Model.Fav.HasValue)
+    {
+        <input type="hidden" name="fav" value="@(Model.Fav.Value ? "true" : "false")" />
+    }
+    @if (Model.Free)
+    {
+        <input type="hidden" name="free" value="true" />
+    }
+    <input type="search" name="q" value="@Model.Q" placeholder="Search class or instructor" autocomplete="off" enterkeyhint="search"
+           hx-get="/" hx-trigger="input changed delay:300ms, search" hx-target="#sessions" hx-select="#sessions" hx-swap="outerHTML"
+           hx-include="#filters" hx-push-url="true" />
+    <div class="chips" hx-boost="true">
+        @if (Model.HasFavorites)
+        {
+            <a class="chip @(Model.FavOn ? "on" : "")" href="@Model.Link(fav: !Model.FavOn)">★ Favourites</a>
+        }
+        else
+        {
+            <a class="chip" href="/settings">★ Pick favourites</a>
+        }
+        <a class="chip @(Model.Free ? "on" : "")" href="@Model.Link(free: !Model.Free)">Free spots</a>
+    </div>
+</form>
+
+<div id="sessions">
+    @if (Model.Error is { } error)
+    {
+        <p class="msg msg-error">@error</p>
+    }
+    else if (Model.Rows.Count == 0)
+    {
+        <div class="empty">
+            <p>No classes @(Model.HiddenByFilters > 0 ? "match your filters" : "left") @(Model.Selected == Clock.Today ? "today" : "on " + Fmt.LongDay(Model.Selected)).</p>
+            @if (Model.HiddenByFilters > 0)
+            {
+                <a class="btn btn-ghost" hx-boost="true" href="/?@(Model.Selected != Clock.Today ? "day=" + Fmt.Iso(Model.Selected) + "&" : "")fav=false">Show all @Model.HiddenByFilters classes</a>
+            }
+        </div>
+    }
+    else
+    {
+        <ul class="rows">
+            @foreach (var row in Model.Rows)
+            {
+                <partial name="_SessionRow" model="row" />
+            }
+        </ul>
+        @if (Model.HiddenByFilters > 0)
+        {
+            <p class="hidden-note">@Model.HiddenByFilters more @(Model.HiddenByFilters == 1 ? "class" : "classes") hidden by filters.
+                <a hx-boost="true" href="/?@(Model.Selected != Clock.Today ? "day=" + Fmt.Iso(Model.Selected) + "&" : "")fav=false">Show all</a></p>
+        }
+    }
+</div>

@@ -4,7 +4,7 @@ namespace Skod;
 
 public sealed record DataEnvelope<T>(T Data);
 
-public sealed record ScheduleResponse(List<Session> Data);
+public sealed record ScheduleResponse(List<Session> Data, List<Practitioner>? Practitioners);
 
 public sealed record Practitioner(string Id, string Name);
 

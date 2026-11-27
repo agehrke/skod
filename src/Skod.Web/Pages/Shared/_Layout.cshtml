@@ -1,0 +1,58 @@
+@inject Microsoft.AspNetCore.Antiforgery.IAntiforgery Antiforgery
+@{
+    var token = Antiforgery.GetAndStoreTokens(Context).RequestToken;
+    var path = Context.Request.Path.Value?.ToLowerInvariant() ?? "/";
+    var signedIn = User.Identity?.IsAuthenticated == true;
+    string Active(string p) => (p == "/" ? path == "/" : path.StartsWith(p)) ? "active" : "";
+}
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover" />
+    <title>@(ViewData["Title"] is string t ? t + " · " : "")Skod</title>
+    <meta name="theme-color" content="#1d5c57" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="Skod" />
+    <meta name="htmx-config" content='{"includeIndicatorStyles":false,"scrollIntoViewOnBoost":false,"historyCacheSize":0}' />
+    <link rel="manifest" href="/manifest.webmanifest" />
+    <link rel="icon" href="/icons/icon.svg" type="image/svg+xml" />
+    <link rel="apple-touch-icon" href="/icons/icon-180.png" />
+    <link rel="stylesheet" href="~/css/site.css" asp-append-version="true" />
+    <script src="~/js/htmx.min.js" asp-append-version="true" defer></script>
+    <script src="~/js/app.js" asp-append-version="true" defer></script>
+</head>
+<body hx-headers='{"RequestVerificationToken": "@token"}'>
+    <header class="topbar">
+        <a class="brand" href="/">Skod</a>
+        <span class="topbar-title">@ViewData["Heading"]</span>
+        <span class="spinner" id="busy" aria-hidden="true"></span>
+    </header>
+
+    <main class="content" id="main">
+        @RenderBody()
+    </main>
+
+    <div id="toast" class="toast" role="status" aria-live="polite" hidden></div>
+
+    @if (signedIn)
+    {
+        <nav class="tabbar" hx-boost="true">
+            <a href="/" class="@Active("/")">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="M7 3v2M17 3v2M4 9h16M5 5h14a1 1 0 0 1 1 1v13a1 1 0 0 1-1 1H5a1 1 0 0 1-1-1V6a1 1 0 0 1 1-1Z"/></svg>
+                <span>Schedule</span>
+            </a>
+            <a href="/bookings" class="@Active("/bookings")">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m9 12 2 2 4-4M12 21a9 9 0 1 0 0-18 9 9 0 0 0 0 18Z"/></svg>
+                <span>Bookings</span>
+            </a>
+            <a href="/settings" class="@Active("/settings")">
+                <svg viewBox="0 0 24 24" aria-hidden="true"><path d="m12 3 2.7 5.6 6.1.9-4.4 4.3 1 6.1L12 17l-5.4 2.9 1-6.1-4.4-4.3 6.1-.9L12 3Z"/></svg>
+                <span>Favourites</span>
+            </a>
+        </nav>
+    }
+</body>
+</html>

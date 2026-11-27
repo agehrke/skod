@@ -1,0 +1,62 @@
+@page "/settings"
+@model SettingsModel
+@{
+    ViewData["Title"] = "Favourites";
+    ViewData["Heading"] = "Favourites & settings";
+}
+
+@if (Model.Error is { } error)
+{
+    <p class="msg msg-warn">@error</p>
+}
+
+<section class="card">
+    <h2>Classes</h2>
+    <p class="muted small">Starred classes and instructors are highlighted, and the ★ Favourites filter shows only them.</p>
+    <div class="favs">
+        @foreach (var o in Model.ClassTypes)
+        {
+            <partial name="_FavToggle" model="o" />
+        }
+    </div>
+</section>
+
+<section class="card">
+    <h2>Instructors</h2>
+    <div class="favs">
+        @foreach (var o in Model.Instructors)
+        {
+            <partial name="_FavToggle" model="o" />
+        }
+    </div>
+</section>
+
+<section class="card">
+    <h2>Schedule</h2>
+    <form method="post" asp-page-handler="FavoritesOnly" class="row-form">
+        <input type="hidden" name="value" value="@(Model.Me.FavoritesOnly ? "false" : "true")" />
+        <span>Show only favourites by default</span>
+        <button type="submit" class="switch @(Model.Me.FavoritesOnly ? "on" : "")" role="switch" aria-checked="@(Model.Me.FavoritesOnly ? "true" : "false")">
+            <span class="knob"></span>
+        </button>
+    </form>
+</section>
+
+<section class="card">
+    <h2>Account</h2>
+    <p>@Model.Me.FullName<br /><span class="muted">@Model.Me.Email</span></p>
+    @if (Model.Me.KeepsSignedIn)
+    {
+        <form method="post" asp-page-handler="ForgetPassword" class="row-form">
+            <span class="small">You stay signed in: your password is stored encrypted.</span>
+            <button type="submit" class="btn btn-sm btn-ghost">Forget password</button>
+        </form>
+    }
+    else
+    {
+        <p class="small muted">Your password is not stored. You'll be asked to sign in again when your Skodsborg session expires (after about 2 hours of inactivity).</p>
+    }
+    <form method="post" asp-page-handler="SignOut">
+        <button type="submit" class="btn btn-ghost btn-block">Sign out</button>
+    </form>
+</section>

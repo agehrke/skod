@@ -6,11 +6,11 @@
     <Nullable>enable</Nullable>
     <ImplicitUsings>enable</ImplicitUsings>
     <AssemblyName>skod</AssemblyName>
-    <RootNamespace>Skod</RootNamespace>
+    <RootNamespace>Skod.Cli</RootNamespace>
   </PropertyGroup>
 
   <ItemGroup>
-    <PackageReference Include="AngleSharp" Version="1.10.3" />
+    <ProjectReference Include="..\Skod.Core\Skod.Core.csproj" />
   </ItemGroup>
 
 </Project>

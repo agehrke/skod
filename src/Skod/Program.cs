@@ -2,6 +2,7 @@ using System.Globalization;
 using System.Text;
 using System.Text.RegularExpressions;
 using Skod;
+using Skod.Cli;
 
 Console.OutputEncoding = Encoding.UTF8;
 
@@ -56,23 +57,33 @@ sealed partial class App(CliArgs cli)
 
         if (cli.Command == "logout")
         {
-            TrybeClient.DeleteCookies();
+            CliConfig.DeleteSession();
             Console.WriteLine("Session cache removed.");
             return 0;
         }
 
-        using var client = new TrybeClient(TrybeClient.DefaultCookieFile, cli.Has("--verbose"));
-        var me = await client.EnsureLoggedInAsync(Credentials.Load());
-
-        return cli.Command switch
+        using var http = TrybeClient.CreateHttpClient();
+        var session = CliConfig.LoadSession();
+        var client = new TrybeClient(http, session, cli.Has("--verbose") ? Console.Error.WriteLine : null);
+        try
         {
-            "whoami" => WhoAmI(me),
-            "list" or "ls" => await List(client),
-            "book" => await Book(client, me),
-            "bookings" or "mine" => await Bookings(client),
-            "cancel" => await Cancel(client),
-            _ => 2,
-        };
+            var me = await client.EnsureLoggedInAsync(CliConfig.LoadCredentials());
+            CliConfig.SaveSession(session);
+
+            return cli.Command switch
+            {
+                "whoami" => WhoAmI(me),
+                "list" or "ls" => await List(client),
+                "book" => await Book(client, me),
+                "bookings" or "mine" => await Bookings(client),
+                "cancel" => await Cancel(client),
+                _ => 2,
+            };
+        }
+        finally
+        {
+            CliConfig.SaveSession(session); // Laravel re-issues the session cookie; keep the latest.
+        }
     }
 
     static int WhoAmI(Me me)
@@ -103,7 +114,7 @@ sealed partial class App(CliArgs cli)
         var now = Clock.Now;
 
         var sessions = (await scheduleTask)
-            .Where(s => s.EndTime > now && Matches(s, filter))
+            .Where(s => s.EndTime > now && Text.Matches(s, filter))
             .Where(s => !cli.Has("--free") || !s.IsFull)
             .ToList();
 
@@ -201,7 +212,7 @@ sealed partial class App(CliArgs cli)
 
         var filter = string.Join(' ', pos.Skip(2));
         var sessions = await client.GetScheduleAsync(day, day);
-        var matches = sessions.Where(s => Clock.LocalTime(s.StartTime) == time && Matches(s, filter)).ToList();
+        var matches = sessions.Where(s => Clock.LocalTime(s.StartTime) == time && Text.Matches(s, filter)).ToList();
         if (matches.Count == 0)
         {
             Ui.Error($"No class{(filter.Length > 0 ? $" matching '{filter}'" : "")} starts at {time:HH\\:mm} on {Clock.Day(day)}.");
@@ -283,7 +294,7 @@ sealed partial class App(CliArgs cli)
         {
             var filter = string.Join(' ', pos.Skip(2));
             matches = items.Where(i => i.Time is { } t && Clock.LocalDate(t) == day && Clock.LocalTime(t) == time
-                                       && (filter.Length == 0 || Text.ContainsAll(i.Name, filter))).ToList();
+                                       && (Text.ContainsAll(i.Name, filter))).ToList();
         }
         else
         {
@@ -336,9 +347,6 @@ sealed partial class App(CliArgs cli)
             .OrderBy(i => i.IsWaitlist) // prefer showing "booked" over "waitlist"
             .ToLookup(i => (i.OfferingId, i.Time!.Value));
 
-    static bool Matches(Session s, string filter) =>
-        filter.Length == 0 || Text.ContainsAll(s.SessionType.Name + " " + s.Practitioner?.Name, filter);
-
     static string? ParseShortId(string arg)
     {
         var s = arg.TrimStart('#');
@@ -347,14 +355,6 @@ sealed partial class App(CliArgs cli)
 
     [GeneratedRegex("^[0-9a-fA-F]{4,24}$")]
     private static partial Regex ShortIdRegex();
-}
-
-static class Text
-{
-    /// <summary>Every word of the filter appears in the text (case and accent insensitive).</summary>
-    public static bool ContainsAll(string text, string filter) =>
-        filter.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>
-            CultureInfo.InvariantCulture.CompareInfo.IndexOf(text, word, CompareOptions.IgnoreCase | CompareOptions.IgnoreNonSpace) >= 0);
 }
 
 sealed class CliArgs

@@ -1,0 +1,10 @@
+<Solution>
+  <Folder Name="/src/">
+    <Project Path="src/Skod.Core/Skod.Core.csproj" />
+    <Project Path="src/Skod/Skod.csproj" />
+    <Project Path="src/Skod.Web/Skod.Web.csproj" />
+  </Folder>
+  <Folder Name="/tests/">
+    <Project Path="tests/Skod.Core.Tests/Skod.Core.Tests.csproj" />
+  </Folder>
+</Solution>

@@ -56,7 +56,7 @@ public static partial class HtmlScraper
             }
 
             name ??= li.QuerySelector("img")?.GetAttribute("alt") ?? "?";
-            time ??= ParseVisibleDateTime(li, out duration) ?? null;
+            time ??= ParseVisibleDateTime(li, out duration);
 
             items.Add(new OrderItem(
                 OrderId: cancel.GetAttribute("data-order-id") ?? orderId,

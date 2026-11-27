@@ -1,0 +1,61 @@
+@model BookingRowModel
+@{
+    var i = Model.Item;
+    var name = Fmt.ClassName(i.Name);
+    var target = "#" + Model.DomId;
+}
+<li id="@Model.DomId" class="row @(i.IsCancelled ? "is-cancelled" : "") @(Model.Duplicate ? "is-duplicate" : "")">
+    <div class="row-main">
+        <div class="time">
+            @if (i.Time is { } t)
+            {
+                <span class="small">@Fmt.Weekday(Clock.LocalDate(t)) @Clock.LocalDate(t).Day/@Clock.LocalDate(t).Month</span>
+                @Clock.Time(t)
+            }
+        </div>
+        <div class="info">
+            <div class="name">@name</div>
+            <div class="sub">
+                Ref @i.OrderRef
+                @if (Model.Duplicate)
+                {
+                    <span class="tag tag-warn">Duplicate</span>
+                }
+            </div>
+        </div>
+        <div class="side">
+            <span class="badge @(i.IsCancelled ? "badge-off" : i.IsWaitlist ? "badge-wait" : "badge-ok")">@(i.IsCancelled ? "Cancelled" : i.IsWaitlist ? "Waitlist" : "Booked")</span>
+            @if (Model.CanCancel && Model.State is RowState.Normal or RowState.Error)
+            {
+                <button type="button" class="btn btn-sm btn-ghost" hx-get="/bookings?handler=Confirm&item=@i.ItemId" hx-target="@target" hx-swap="outerHTML">
+                    @(i.IsWaitlist ? "Leave" : "Cancel")
+                </button>
+            }
+        </div>
+    </div>
+
+    @if (!Model.CanCancel && !i.IsCancelled && !Model.Past && i.CancelMessage is { } why)
+    {
+        <p class="small muted">@why</p>
+    }
+
+    @if (Model.State == RowState.Confirm)
+    {
+        <div class="confirm">
+            <p>@(i.IsWaitlist ? "Leave the waitlist for" : "Cancel") <strong>@name</strong>@(i.Time is { } when ? ", " + Fmt.When(when) : "")?</p>
+            <div class="actions">
+                <button type="button" class="btn btn-danger" hx-post="/bookings?handler=Cancel&item=@i.ItemId" hx-target="@target" hx-swap="outerHTML"
+                        hx-disabled-elt="find button, next button">
+                    <span class="when-idle">Yes, @(i.IsWaitlist ? "leave waitlist" : "cancel booking")</span>
+                    <span class="when-busy">Cancelling…</span>
+                </button>
+                <button type="button" class="btn btn-ghost" hx-get="/bookings?handler=Row&item=@i.ItemId" hx-target="@target" hx-swap="outerHTML">Keep it</button>
+            </div>
+        </div>
+    }
+
+    @if (Model.Message is { } msg)
+    {
+        <p class="msg @(Model.State == RowState.Error ? "msg-error" : "msg-ok")">@msg</p>
+    }
+</li>
