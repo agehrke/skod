@@ -6,3 +6,5 @@ obj/
 *.user
 App_Data/
 dist/
+
+.idea/
