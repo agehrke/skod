@@ -8,8 +8,10 @@ namespace Skod.Web.Pages;
 
 public sealed record FavOption(FavoriteKind Kind, string Id, string Name, int Upcoming, bool On);
 
-public class SettingsModel(TrybeAccess trybe, UserStore store) : PageModel
+public class SettingsModel(TrybeAccessFactory trybeFactory, UserStore store) : PageModel
 {
+    TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
+
     public UserRecord Me { get; private set; } = null!;
     public List<FavOption> ClassTypes { get; private set; } = [];
     public List<FavOption> Instructors { get; private set; } = [];
@@ -17,14 +19,14 @@ public class SettingsModel(TrybeAccess trybe, UserStore store) : PageModel
 
     public async Task OnGetAsync()
     {
-        Me = await trybe.GetUserAsync();
-        var favorites = await trybe.GetFavoritesAsync();
+        Me = await Trybe.GetUserAsync();
+        var favorites = await Trybe.GetFavoritesAsync();
         bool IsOn(FavoriteKind k, string id) => favorites.Any(f => f.Kind == k && f.RefId == id);
 
         List<Session> sessions;
         try
         {
-            sessions = await trybe.GetScheduleAsync();
+            sessions = await Trybe.GetScheduleAsync();
         }
         catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
         {
@@ -54,25 +56,25 @@ public class SettingsModel(TrybeAccess trybe, UserStore store) : PageModel
 
     public async Task<IActionResult> OnPostToggleAsync(FavoriteKind kind, string id, string name, int upcoming)
     {
-        var on = await store.ToggleFavoriteAsync(trybe.UserId, kind, id, name);
+        var on = await store.ToggleFavoriteAsync(User.UserId(), kind, id, name);
         return Partial("_FavToggle", new FavOption(kind, id, name, upcoming, on));
     }
 
     public async Task<IActionResult> OnPostFavoritesOnlyAsync(bool value)
     {
-        await store.SetFavoritesOnlyAsync(trybe.UserId, value);
+        await store.SetFavoritesOnlyAsync(User.UserId(), value);
         return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostForgetPasswordAsync()
     {
-        await store.ForgetPasswordAsync(trybe.UserId);
+        await store.ForgetPasswordAsync(User.UserId());
         return RedirectToPage();
     }
 
     public async Task<IActionResult> OnPostSignOutAsync()
     {
-        await trybe.SignOutAsync();
+        await Trybe.SignOutAsync();
         await HttpContext.SignOutAsync();
         return Redirect("/login");
     }

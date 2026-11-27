@@ -28,13 +28,10 @@ dotnet run --project src/Skod.Web     # https://localhost:7180
 ### Configuration (`appsettings.json` or environment variables such as `Skod__DataDir`)
 | Key | Default | |
 |---|---|---|
-| `Skod:DataDir` | `data` | SQLite database and Data Protection keys. **Back this up.** If the keys are lost, everyone has to sign in again. |
+| `Skod:DataDir` | `App_Data` | SQLite database and Data Protection keys. **Back this up.** If the keys are lost, everyone has to sign in again. |
 | `Skod:BehindProxy` | `false` | Set to `true` when TLS ends at a reverse proxy, so the scheme and client IP are correct. |
 
-Before hosting it publicly:
-- Serve it over HTTPS only.
-- Keep `DataDir` on persistent storage. A host that scales to zero and loses its disk will sign everyone out.
-- On Linux, consider encrypting the keys at rest (`ProtectKeysWithCertificate`).
+The app listens on whatever `ASPNETCORE_URLS` says. In production that's `http://127.0.0.1:5180`, behind Caddy. See [deploy/README.md](deploy/README.md) for the VPS setup (systemd + Caddy). Releases are `./build.ps1` followed by `deploy/deploy.ps1 dist/skodsborg`.
 
 ## CLI
 Put your login in `.env` in this folder, or in environment variables:

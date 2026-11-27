@@ -11,8 +11,15 @@ var config = builder.Configuration;
 
 // Everything persistent (SQLite database + Data Protection keys) lives in one folder. Back it up; losing the keys
 // only means everyone signs in again.
-var dataDir = Path.GetFullPath(config["Skod:DataDir"] ?? "data", builder.Environment.ContentRootPath);
+var dataDir = Path.GetFullPath(config["Skod:DataDir"] ?? "App_Data", builder.Environment.ContentRootPath);
 Directory.CreateDirectory(dataDir);
+
+// Under systemd (journald), log one line per entry with syslog severity prefixes.
+if (Environment.GetEnvironmentVariable("INVOCATION_ID") is not null)
+{
+    builder.Logging.ClearProviders();
+    builder.Logging.AddSystemdConsole();
+}
 
 builder.Services.AddDataProtection()
     .PersistKeysToFileSystem(new DirectoryInfo(Path.Combine(dataDir, "keys")))
@@ -25,8 +32,7 @@ builder.Services.AddSingleton<ScheduleCache>();
 builder.Services.AddSingleton<UserLocks>();
 builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddMemoryCache();
-builder.Services.AddHttpContextAccessor();
-builder.Services.AddScoped<TrybeAccess>();
+builder.Services.AddSingleton<TrybeAccessFactory>();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)
     .AddCookie(o =>
@@ -58,6 +64,7 @@ builder.Services.AddAntiforgery(o =>
 {
     o.HeaderName = "RequestVerificationToken"; // htmx sends it via hx-headers on <body>
     o.Cookie.Name = "skod.af";
+    o.Cookie.SecurePolicy = CookieSecurePolicy.SameAsRequest;
 });
 builder.Services.AddRazorPages(o =>
 {
@@ -66,14 +73,11 @@ builder.Services.AddRazorPages(o =>
 });
 
 // Behind a reverse proxy (TLS terminated elsewhere) set Skod:BehindProxy=true so scheme and client IP are right.
+// Forwarded headers are only trusted from loopback (the defaults), i.e. from Caddy on the same machine.
 if (config.GetValue<bool>("Skod:BehindProxy"))
 {
     builder.Services.Configure<ForwardedHeadersOptions>(o =>
-    {
-        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto;
-        o.KnownIPNetworks.Clear();
-        o.KnownProxies.Clear();
-    });
+        o.ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto);
 }
 
 var app = builder.Build();

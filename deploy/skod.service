@@ -1,0 +1,55 @@
+# /etc/systemd/system/skod.service
+[Unit]
+Description=Skod - Skodsborg class booking web app
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=exec
+# systemd runs the app as a throwaway unprivileged user created at start (no account to manage).
+# It owns only the StateDirectory below; everything else is read-only to it.
+DynamicUser=yes
+WorkingDirectory=/opt/apps/skodsborg
+# Framework-dependent build: needs the ASP.NET Core 10 runtime (`dotnet --list-runtimes`).
+ExecStart=/usr/bin/dotnet /opt/apps/skodsborg/Skod.Web.dll
+
+Environment=ASPNETCORE_ENVIRONMENT=Production
+# Loopback only: reachable through Caddy on the same machine, never directly from the internet.
+Environment=ASPNETCORE_URLS=http://127.0.0.1:5180
+Environment=DOTNET_NOLOGO=1
+Environment=HOME=/var/lib/skod
+Environment=Skod__DataDir=/var/lib/skod
+Environment=Skod__BehindProxy=true
+
+# /var/lib/skod holds the SQLite database and Data Protection keys and survives restarts. Back it up.
+# (With DynamicUser it is stored in /var/lib/private/skod; /var/lib/skod is a symlink to it.)
+StateDirectory=skod
+StateDirectoryMode=0700
+UMask=0077
+
+Restart=on-failure
+RestartSec=5
+TimeoutStopSec=20
+
+# Hardening. (No MemoryDenyWriteExecute: the .NET JIT needs it.)
+NoNewPrivileges=true
+ProtectSystem=strict
+ProtectHome=true
+PrivateTmp=true
+PrivateDevices=true
+ProtectKernelTunables=true
+ProtectKernelModules=true
+ProtectKernelLogs=true
+ProtectControlGroups=true
+ProtectClock=true
+ProtectHostname=true
+RestrictAddressFamilies=AF_UNIX AF_INET AF_INET6
+RestrictNamespaces=true
+RestrictRealtime=true
+RestrictSUIDSGID=true
+LockPersonality=true
+CapabilityBoundingSet=
+SystemCallArchitectures=native
+
+[Install]
+WantedBy=multi-user.target

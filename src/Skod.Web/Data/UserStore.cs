@@ -1,0 +1,170 @@
+using Microsoft.Data.Sqlite;
+
+namespace Skod.Web.Data;
+
+public sealed class UserRecord
+{
+    public required string Id { get; init; }           // Trybe customer id
+    public required string Email { get; init; }
+    public required string FirstName { get; init; }
+    public required string LastName { get; init; }
+    public required string FullName { get; init; }
+    public string? ProtectedSession { get; init; }      // Data Protection-encrypted TrybeSession JSON
+    public string? ProtectedPassword { get; init; }     // only when "keep me signed in" was ticked
+    public bool FavoritesOnly { get; init; }
+
+    public bool KeepsSignedIn => ProtectedPassword != null;
+    public Me ToMe() => new(Id, FirstName, LastName, FullName, Email);
+}
+
+public enum FavoriteKind { ClassType, Instructor }
+
+public sealed record Favorite(FavoriteKind Kind, string RefId, string Name);
+
+/// <summary>Tiny SQLite store for users, their Trybe sessions and favourites.</summary>
+public sealed class UserStore(string connectionString)
+{
+    const int SchemaVersion = 1;
+
+    public void Initialize()
+    {
+        using var db = Open();
+        Exec(db, "PRAGMA journal_mode=WAL;");
+        var version = Convert.ToInt32(Scalar(db, "PRAGMA user_version;"));
+        if (version < 1)
+        {
+            Exec(db, """
+                CREATE TABLE IF NOT EXISTS users (
+                    id                 TEXT PRIMARY KEY,
+                    email              TEXT NOT NULL,
+                    first_name         TEXT NOT NULL,
+                    last_name          TEXT NOT NULL,
+                    full_name          TEXT NOT NULL,
+                    protected_session  TEXT,
+                    protected_password TEXT,
+                    favorites_only     INTEGER NOT NULL DEFAULT 0,
+                    created_at         TEXT NOT NULL,
+                    last_login_at      TEXT NOT NULL
+                );
+                CREATE TABLE IF NOT EXISTS favorites (
+                    user_id TEXT NOT NULL REFERENCES users(id) ON DELETE CASCADE,
+                    kind    INTEGER NOT NULL,
+                    ref_id  TEXT NOT NULL,
+                    name    TEXT NOT NULL,
+                    PRIMARY KEY (user_id, kind, ref_id)
+                );
+                """);
+        }
+        Exec(db, $"PRAGMA user_version = {SchemaVersion};");
+    }
+
+    public async Task<UserRecord?> GetAsync(string id)
+    {
+        await using var db = Open();
+        await using var cmd = Command(db, "SELECT id, email, first_name, last_name, full_name, protected_session, protected_password, favorites_only FROM users WHERE id = $id", ("$id", id));
+        await using var r = await cmd.ExecuteReaderAsync();
+        if (!await r.ReadAsync()) return null;
+        return new UserRecord
+        {
+            Id = r.GetString(0),
+            Email = r.GetString(1),
+            FirstName = r.GetString(2),
+            LastName = r.GetString(3),
+            FullName = r.GetString(4),
+            ProtectedSession = r.IsDBNull(5) ? null : r.GetString(5),
+            ProtectedPassword = r.IsDBNull(6) ? null : r.GetString(6),
+            FavoritesOnly = r.GetInt64(7) != 0,
+        };
+    }
+
+    /// <summary>Creates or refreshes the user after a successful Trybe login. Favourites and settings are kept.</summary>
+    public async Task UpsertOnLoginAsync(UserRecord u)
+    {
+        await using var db = Open();
+        var now = DateTimeOffset.UtcNow.ToString("O");
+        await using var cmd = Command(db, """
+            INSERT INTO users (id, email, first_name, last_name, full_name, protected_session, protected_password, created_at, last_login_at)
+            VALUES ($id, $email, $first, $last, $full, $session, $password, $now, $now)
+            ON CONFLICT(id) DO UPDATE SET
+                email = excluded.email, first_name = excluded.first_name, last_name = excluded.last_name,
+                full_name = excluded.full_name, protected_session = excluded.protected_session,
+                protected_password = excluded.protected_password, last_login_at = excluded.last_login_at
+            """,
+            ("$id", u.Id), ("$email", u.Email), ("$first", u.FirstName), ("$last", u.LastName), ("$full", u.FullName),
+            ("$session", u.ProtectedSession), ("$password", u.ProtectedPassword), ("$now", now));
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    public Task UpdateSessionAsync(string id, string? protectedSession) =>
+        ExecAsync("UPDATE users SET protected_session = $v WHERE id = $id", ("$id", id), ("$v", protectedSession));
+
+    public Task ForgetPasswordAsync(string id) =>
+        ExecAsync("UPDATE users SET protected_password = NULL WHERE id = $id", ("$id", id));
+
+    public Task SignOutAsync(string id) =>
+        ExecAsync("UPDATE users SET protected_session = NULL, protected_password = NULL WHERE id = $id", ("$id", id));
+
+    public Task SetFavoritesOnlyAsync(string id, bool value) =>
+        ExecAsync("UPDATE users SET favorites_only = $v WHERE id = $id", ("$id", id), ("$v", value ? 1 : 0));
+
+    public async Task<List<Favorite>> GetFavoritesAsync(string userId)
+    {
+        await using var db = Open();
+        await using var cmd = Command(db, "SELECT kind, ref_id, name FROM favorites WHERE user_id = $id ORDER BY name", ("$id", userId));
+        await using var r = await cmd.ExecuteReaderAsync();
+        var list = new List<Favorite>();
+        while (await r.ReadAsync())
+            list.Add(new Favorite((FavoriteKind)r.GetInt32(0), r.GetString(1), r.GetString(2)));
+        return list;
+    }
+
+    /// <summary>Adds or removes a favourite; returns whether it is now a favourite.</summary>
+    public async Task<bool> ToggleFavoriteAsync(string userId, FavoriteKind kind, string refId, string name)
+    {
+        await using var db = Open();
+        await using var del = Command(db, "DELETE FROM favorites WHERE user_id = $u AND kind = $k AND ref_id = $r",
+            ("$u", userId), ("$k", (int)kind), ("$r", refId));
+        if (await del.ExecuteNonQueryAsync() > 0) return false;
+        await using var ins = Command(db, "INSERT INTO favorites (user_id, kind, ref_id, name) VALUES ($u, $k, $r, $n)",
+            ("$u", userId), ("$k", (int)kind), ("$r", refId), ("$n", name));
+        await ins.ExecuteNonQueryAsync();
+        return true;
+    }
+
+    // ------------------------------------------------------------------ plumbing
+
+    SqliteConnection Open()
+    {
+        var db = new SqliteConnection(connectionString);
+        db.Open();
+        Exec(db, "PRAGMA foreign_keys = ON;");
+        return db;
+    }
+
+    static SqliteCommand Command(SqliteConnection db, string sql, params (string Name, object? Value)[] args)
+    {
+        var cmd = db.CreateCommand();
+        cmd.CommandText = sql;
+        foreach (var (name, value) in args) cmd.Parameters.AddWithValue(name, value ?? DBNull.Value);
+        return cmd;
+    }
+
+    async Task ExecAsync(string sql, params (string, object?)[] args)
+    {
+        await using var db = Open();
+        await using var cmd = Command(db, sql, args);
+        await cmd.ExecuteNonQueryAsync();
+    }
+
+    static void Exec(SqliteConnection db, string sql)
+    {
+        using var cmd = Command(db, sql);
+        cmd.ExecuteNonQuery();
+    }
+
+    static object? Scalar(SqliteConnection db, string sql)
+    {
+        using var cmd = Command(db, sql);
+        return cmd.ExecuteScalar();
+    }
+}

@@ -10,6 +10,20 @@ public sealed class NeedsLoginException(string reason) : Exception(reason)
     public string Reason { get; } = reason;
 }
 
+public static class UserClaims
+{
+    /// <summary>The signed-in app user's id (the Trybe customer id), set as the NameIdentifier claim at login.</summary>
+    public static string UserId(this ClaimsPrincipal user) =>
+        user.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new NeedsLoginException("signin");
+}
+
+/// <summary>Creates a <see cref="TrybeAccess"/> for one user. Page models create one per request.</summary>
+public sealed class TrybeAccessFactory(UserStore store, CredentialProtector protector, ScheduleCache schedule,
+    IMemoryCache cache, UserLocks locks, TrybeHttp http, ILogger<TrybeAccess> log)
+{
+    public TrybeAccess For(string userId) => new(userId, store, protector, schedule, cache, locks, http, log);
+}
+
 /// <summary>
 /// Per-request gateway to Trybe for the signed-in user: loads their Trybe session, re-logs in silently when it has
 /// expired (if they opted in to storing their password), persists the rotated cookies, and caches read results.
@@ -19,7 +33,6 @@ public sealed class TrybeAccess
     public const int DaysAhead = 14;
     static readonly TimeSpan OrdersTtl = TimeSpan.FromMinutes(2);
 
-    readonly IHttpContextAccessor _ctx;
     readonly UserStore _store;
     readonly CredentialProtector _protector;
     readonly ScheduleCache _schedule;
@@ -36,10 +49,10 @@ public sealed class TrybeAccess
     string? _persistedJson;
     int _generation;
 
-    public TrybeAccess(IHttpContextAccessor ctx, UserStore store, CredentialProtector protector, ScheduleCache schedule,
+    public TrybeAccess(string userId, UserStore store, CredentialProtector protector, ScheduleCache schedule,
         IMemoryCache cache, UserLocks locks, TrybeHttp http, ILogger<TrybeAccess> log)
     {
-        _ctx = ctx;
+        UserId = userId;
         _store = store;
         _protector = protector;
         _schedule = schedule;
@@ -51,8 +64,7 @@ public sealed class TrybeAccess
         _client = new Lazy<Task<TrybeClient>>(CreateClientAsync);
     }
 
-    public string UserId =>
-        _ctx.HttpContext?.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? throw new NeedsLoginException("signin");
+    public string UserId { get; }
 
     public Task<UserRecord> GetUserAsync() => _user.Value;
 

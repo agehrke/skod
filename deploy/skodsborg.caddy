@@ -1,0 +1,7 @@
+# Installed by deploy.ps1 as /etc/caddy/sites/skodsborg.caddy (the main Caddyfile must `import sites/*`).
+# Caddy gets the TLS certificate automatically and sets X-Forwarded-For / X-Forwarded-Proto,
+# which the app trusts from loopback only.
+skodsborg.agehrke.com {
+	encode zstd gzip
+	reverse_proxy 127.0.0.1:5180
+}

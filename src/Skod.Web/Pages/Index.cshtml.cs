@@ -5,8 +5,10 @@ using Skod.Web.Services;
 
 namespace Skod.Web.Pages;
 
-public class IndexModel(TrybeAccess trybe, ILogger<IndexModel> log) : PageModel
+public class IndexModel(TrybeAccessFactory trybeFactory, ILogger<IndexModel> log) : PageModel
 {
+    TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
+
     [BindProperty(SupportsGet = true)] public DateOnly? Day { get; set; }
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
     [BindProperty(SupportsGet = true)] public bool? Fav { get; set; }
@@ -27,15 +29,15 @@ public class IndexModel(TrybeAccess trybe, ILogger<IndexModel> log) : PageModel
         Days = Enumerable.Range(0, TrybeAccess.DaysAhead).Select(from.AddDays).ToList();
         Selected = Day is { } d && d >= from && d <= to ? d : from;
 
-        var user = await trybe.GetUserAsync();
-        var favorites = await trybe.GetFavoritesAsync();
+        var user = await Trybe.GetUserAsync();
+        var favorites = await Trybe.GetFavoritesAsync();
         HasFavorites = favorites.Count > 0;
         FavOn = (Fav ?? user.FavoritesOnly) && HasFavorites;
 
         try
         {
-            var scheduleTask = trybe.GetScheduleAsync();
-            var mineTask = trybe.GetMyBookingsAsync();
+            var scheduleTask = Trybe.GetScheduleAsync();
+            var mineTask = Trybe.GetMyBookingsAsync();
             var (sessions, mine) = (await scheduleTask, await mineTask);
 
             BookedDays = mine.SelectMany(g => g).Where(i => i.Time.HasValue).Select(i => Clock.LocalDate(i.Time!.Value)).ToHashSet();
@@ -75,7 +77,7 @@ public class IndexModel(TrybeAccess trybe, ILogger<IndexModel> log) : PageModel
 
         try
         {
-            var result = await trybe.BookAsync(row.Session);
+            var result = await Trybe.BookAsync(row.Session);
             log.LogInformation("Booked {Session} ({Ref}, waitlisted: {Waitlisted})", row.Session.Id, result.OrderRef, result.Waitlisted);
             var fresh = await FindRow(id) ?? row;
             return Partial("_SessionRow", fresh with
@@ -96,9 +98,9 @@ public class IndexModel(TrybeAccess trybe, ILogger<IndexModel> log) : PageModel
 
     async Task<SessionRowModel?> FindRow(string id)
     {
-        var session = (await trybe.GetScheduleAsync()).FirstOrDefault(s => s.Id == id);
+        var session = (await Trybe.GetScheduleAsync()).FirstOrDefault(s => s.Id == id);
         if (session is null) return null;
-        return Row(session, await trybe.GetMyBookingsAsync(), await trybe.GetFavoritesAsync());
+        return Row(session, await Trybe.GetMyBookingsAsync(), await Trybe.GetFavoritesAsync());
     }
 
     static SessionRowModel Row(Session s, ILookup<(string, DateTimeOffset), OrderItem> mine, List<Favorite> favorites) =>

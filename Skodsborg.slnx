@@ -1,4 +1,13 @@
 <Solution>
+  <Folder Name="/root/">
+    <File Path=".env" />
+    <File Path=".gitattributes" />
+    <File Path=".gitignore" />
+    <File Path="API.md" />
+    <File Path="build.ps1" />
+    <File Path="global.json" />
+    <File Path="README.md" />
+  </Folder>
   <Folder Name="/src/">
     <Project Path="src/Skod.Core/Skod.Core.csproj" />
     <Project Path="src/Skod/Skod.csproj" />

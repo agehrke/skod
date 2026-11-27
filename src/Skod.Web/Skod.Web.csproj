@@ -16,8 +16,9 @@
   </ItemGroup>
 
   <ItemGroup>
-    <Content Remove="data\**" />
-    <None Remove="data\**" />
+    <!-- Runtime data (database, keys) must never end up in a publish. -->
+    <Content Remove="App_Data\**" />
+    <None Remove="App_Data\**" />
   </ItemGroup>
 
 </Project>

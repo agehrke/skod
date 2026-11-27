@@ -4,8 +4,10 @@ using Skod.Web.Services;
 
 namespace Skod.Web.Pages;
 
-public class BookingsModel(TrybeAccess trybe, ILogger<BookingsModel> log) : PageModel
+public class BookingsModel(TrybeAccessFactory trybeFactory, ILogger<BookingsModel> log) : PageModel
 {
+    TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
+
     [BindProperty(SupportsGet = true)] public bool Previous { get; set; }
 
     public List<BookingRowModel> Rows { get; private set; } = [];
@@ -39,7 +41,7 @@ public class BookingsModel(TrybeAccess trybe, ILogger<BookingsModel> log) : Page
 
         try
         {
-            await trybe.CancelAsync(row.Item);
+            await Trybe.CancelAsync(row.Item);
             log.LogInformation("Cancelled item {Item} of order {Order}", row.Item.ItemId, row.Item.OrderRef);
             var fresh = await FindRow(item);
             return Partial("_BookingRow", (fresh ?? row) with
@@ -58,7 +60,7 @@ public class BookingsModel(TrybeAccess trybe, ILogger<BookingsModel> log) : Page
     async Task<List<BookingRowModel>> BuildRows(bool previous)
     {
         var now = Clock.Now;
-        var items = (await trybe.GetOrdersAsync(previous))
+        var items = (await Trybe.GetOrdersAsync(previous))
             .SelectMany(o => o.Items)
             .Where(i => previous ? i.EndTime is null || i.EndTime <= now : i.EndTime is null || i.EndTime > now)
             .ToList();
