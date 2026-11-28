@@ -11,7 +11,6 @@ Type=exec
 DynamicUser=yes
 # @APP_DIR@ is replaced by install.sh with SKOD_DEPLOY_PATH.
 WorkingDirectory=@APP_DIR@
-# Framework-dependent build: needs the ASP.NET Core 10 runtime (`dotnet --list-runtimes`).
 ExecStart=/usr/bin/dotnet @APP_DIR@/Skod.Web.dll
 
 Environment=ASPNETCORE_ENVIRONMENT=Production
