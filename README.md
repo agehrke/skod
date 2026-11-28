@@ -44,7 +44,7 @@ dotnet run --project src/Skod.Web     # https://localhost:7180
 | `Skod:DataDir` | `App_Data` | SQLite database and Data Protection keys. **Back this up.** If the keys are lost, everyone has to sign in again. |
 | `Skod:BehindProxy` | `false` | Set to `true` when TLS ends at a reverse proxy, so the scheme and client IP are correct. |
 
-The app listens on whatever `ASPNETCORE_URLS` says. In production that's `http://127.0.0.1:5180`, behind Caddy. See [deploy/README.md](deploy/README.md) for the VPS setup (systemd + Caddy). Releases are `./build.ps1` followed by `deploy/deploy.ps1 dist/skodsborg`, with the server in the `SKOD_DEPLOY_HOST` and `SKOD_DEPLOY_PATH` environment variables.
+The app listens on whatever `ASPNETCORE_URLS` says. In production that's `http://127.0.0.1:5180`, behind Caddy. See [deploy/README.md](deploy/README.md) for the VPS setup (systemd + Caddy). Releases are `./build.ps1` followed by `deploy/deploy.ps1 dist/skodsborg`, with the server in `SKOD_DEPLOY_HOST` and `SKOD_DEPLOY_PATH` (environment variables or `.env`).
 
 ## CLI
 Put your login in `.env` in this folder, or in environment variables:

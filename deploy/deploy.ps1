@@ -2,7 +2,7 @@
 .SYNOPSIS
   Installs a build from build.ps1 on the VPS, along with the systemd unit and Caddy site,
   keeping the previous version for rollback.
-  Where to deploy comes from two environment variables:
+  Where to deploy comes from two settings, as environment variables or in the repo's .env file:
     SKOD_DEPLOY_HOST  SSH target, e.g. you@your-vps.example.com (the user needs sudo)
     SKOD_DEPLOY_PATH  absolute install folder on the server, e.g. /opt/skod
 .EXAMPLE
@@ -13,13 +13,24 @@ param([Parameter(Mandatory)][string]$Path)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$Remote = $env:SKOD_DEPLOY_HOST
-$AppDir = $env:SKOD_DEPLOY_PATH
+# Settings from the environment, falling back to the repo's (git-ignored) .env. Only the SKOD_DEPLOY_* keys are read,
+# so nothing else in .env (like the Trybe password) ends up in this process.
+$dotenv = @{}
+$envFile = Join-Path $PSScriptRoot '../.env'
+if (Test-Path $envFile) {
+    foreach ($line in Get-Content $envFile) {
+        if ($line -match '^\s*(SKOD_DEPLOY_HOST|SKOD_DEPLOY_PATH)\s*=\s*(.*?)\s*$') {
+            $dotenv[$Matches[1]] = $Matches[2].Trim('"', "'")
+        }
+    }
+}
+$Remote = if ($env:SKOD_DEPLOY_HOST) { $env:SKOD_DEPLOY_HOST } else { $dotenv['SKOD_DEPLOY_HOST'] }
+$AppDir = if ($env:SKOD_DEPLOY_PATH) { $env:SKOD_DEPLOY_PATH } else { $dotenv['SKOD_DEPLOY_PATH'] }
 $Stage  = '/tmp/skodsborg-deploy'
-if (-not $Remote) { throw 'Set SKOD_DEPLOY_HOST to the SSH target, e.g. you@your-vps.example.com.' }
+if (-not $Remote) { throw 'Set SKOD_DEPLOY_HOST (environment variable or .env) to the SSH target, e.g. you@your-vps.example.com.' }
 # install.sh substitutes it into skod.service and runs sudo rm -rf on "$AppDir.new"/".old", so keep it simple.
 if ($AppDir -notmatch '^(/[A-Za-z0-9._-]+)+$') {
-    throw "Set SKOD_DEPLOY_PATH to an absolute folder on the server, e.g. /opt/skod (letters, digits, . _ - only)."
+    throw "Set SKOD_DEPLOY_PATH (environment variable or .env) to an absolute folder on the server, e.g. /opt/skod (letters, digits, . _ - only)."
 }
 
 # Resolve against PowerShell's current location; .NET's GetFullPath uses the process directory, which `cd` doesn't change.

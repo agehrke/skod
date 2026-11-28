@@ -29,11 +29,16 @@ The first deploy does everything else: it installs and enables the systemd unit.
 
 ## Each release (from your machine, PowerShell)
 ```
-$env:SKOD_DEPLOY_HOST = 'you@your-vps.example.com'   # e.g. in your PowerShell $PROFILE
-$env:SKOD_DEPLOY_PATH = '/opt/skod'
 ./build.ps1                          # tests, then publishes to dist/skodsborg
 deploy/deploy.ps1 dist/skodsborg     # installs that folder on the VPS
 ```
+- `deploy.ps1` needs `SKOD_DEPLOY_HOST` (SSH target, e.g. `you@your-vps.example.com`) and `SKOD_DEPLOY_PATH` (e.g. `/opt/skod`),
+  either as environment variables or as lines in the repo's git-ignored `.env`:
+  ```
+  SKOD_DEPLOY_HOST=you@your-vps.example.com
+  SKOD_DEPLOY_PATH=/opt/skod
+  ```
+  Environment variables win over `.env`. Only these two keys are read from it.
 - `build.ps1` options: `-Output <folder>`, `-SkipTests`. The build targets `linux-x64` (only that platform's native SQLite library is included); for an ARM server, change `--runtime` in `build.ps1` to `linux-arm64`.
 - `deploy.ps1` uploads the build together with `install.sh`, `skod.service` and `skodsborg.caddy`, then runs `install.sh` over `ssh -t` so sudo can prompt for your password. `install.sh`:
   - unpacks the build into `SKOD_DEPLOY_PATH`, moving the current version to `<path>.old`;
