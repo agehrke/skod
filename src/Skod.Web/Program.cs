@@ -35,6 +35,8 @@ builder.Services.AddSingleton<LoginThrottle>();
 builder.Services.AddSingleton(new EmailTagger(Path.Combine(dataDir, "log.key")));
 builder.Services.AddHostedService<StatsLogger>();
 builder.Services.AddMemoryCache();
+// Every form in the app is a few hundred bytes; refuse anything big before it's parsed (Kestrel's default is 30 MB).
+builder.WebHost.ConfigureKestrel(o => o.Limits.MaxRequestBodySize = 64 * 1024);
 builder.Services.AddSingleton<TrybeAccessFactory>();
 
 builder.Services.AddAuthentication(CookieAuthenticationDefaults.AuthenticationScheme)

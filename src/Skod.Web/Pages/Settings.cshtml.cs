@@ -19,6 +19,12 @@ public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
     public async Task OnGetAsync()
     {
         Me = await Trybe.GetUserAsync();
+        await LoadOptionsAsync();
+    }
+
+    /// <summary>Class types and instructors on the schedule, plus current favourites that aren't on it.</summary>
+    async Task LoadOptionsAsync()
+    {
         var favorites = await Trybe.GetFavoritesAsync();
         bool IsOn(FavoriteKind k, string id) => favorites.Any(f => f.Kind == k && f.RefId == id);
 
@@ -54,10 +60,18 @@ public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
         return favorites.Where(f => f.Kind == kind && !set.Contains(f.RefId)).Select(f => new FavOption(kind, f.RefId, f.Name, 0, true));
     }
 
-    public async Task<IActionResult> OnPostToggleAsync(FavoriteKind kind, string id, string name, int upcoming)
+    /// <summary>
+    /// Only the kind and id come from the browser. The name and count are looked up on the server, so only class types
+    /// and instructors on the schedule (or already favourited) can be stored.
+    /// </summary>
+    public async Task<IActionResult> OnPostToggleAsync(FavoriteKind kind, string id)
     {
-        var on = await store.ToggleFavoriteAsync(User.UserId(), kind, id, name);
-        return Partial("_FavToggle", new FavOption(kind, id, name, upcoming, on));
+        if (!ModelState.IsValid || !Enum.IsDefined(kind)) return BadRequest();
+        await LoadOptionsAsync();
+        var option = (kind == FavoriteKind.ClassType ? ClassTypes : Instructors).FirstOrDefault(o => o.Id == id);
+        if (option is null) return BadRequest();
+        var on = await store.ToggleFavoriteAsync(User.UserId(), kind, id, option.Name);
+        return Partial("_FavToggle", option with { On = on });
     }
 
     public async Task<IActionResult> OnPostFavoritesOnlyAsync(bool value)

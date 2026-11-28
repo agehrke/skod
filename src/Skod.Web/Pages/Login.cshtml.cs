@@ -13,8 +13,8 @@ public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector pro
     EmailTagger emails, ILogger<LoginModel> log)
     : PageModel
 {
-    [BindProperty, Required, EmailAddress] public string Email { get; set; } = "";
-    [BindProperty, Required] public string Password { get; set; } = "";
+    [BindProperty, Required, EmailAddress, StringLength(254)] public string Email { get; set; } = "";
+    [BindProperty, Required, StringLength(256)] public string Password { get; set; } = "";
     [BindProperty] public bool KeepSignedIn { get; set; }
     [BindProperty(SupportsGet = true)] public string? ReturnUrl { get; set; }
     [BindProperty(SupportsGet = true)] public string? Reason { get; set; }
@@ -34,6 +34,7 @@ public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector pro
 
     public async Task<IActionResult> OnPostAsync()
     {
+        Email = Email.Trim();
         if (!ModelState.IsValid)
         {
             Error = "Enter your email and password.";
@@ -54,7 +55,7 @@ public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector pro
         Me me;
         try
         {
-            me = await client.LoginAsync(new Credentials(Email.Trim(), Password));
+            me = await client.LoginAsync(new Credentials(Email, Password));
         }
         catch (TrybeAuthException)
         {

@@ -11,6 +11,7 @@ public class IndexModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule,
 
     [BindProperty(SupportsGet = true)] public DateOnly? Day { get; set; }
     [BindProperty(SupportsGet = true)] public string? Q { get; set; }
+    const int MaxQuery = 100;
     [BindProperty(SupportsGet = true)] public bool? Fav { get; set; }
     [BindProperty(SupportsGet = true)] public bool Free { get; set; }
 
@@ -25,6 +26,7 @@ public class IndexModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule,
 
     public async Task OnGetAsync()
     {
+        if (Q?.Length > MaxQuery) Q = Q[..MaxQuery];
         var (from, to) = TrybeAccess.Window;
         Days = Enumerable.Range(0, TrybeAccess.DaysAhead).Select(from.AddDays).ToList();
         Selected = Day is { } d && d >= from && d <= to ? d : from;
