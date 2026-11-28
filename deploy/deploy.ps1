@@ -2,16 +2,25 @@
 .SYNOPSIS
   Installs a build from build.ps1 on the VPS, along with the systemd unit and Caddy site,
   keeping the previous version for rollback.
+  Where to deploy comes from two environment variables:
+    SKOD_DEPLOY_HOST  SSH target, e.g. you@your-vps.example.com (the user needs sudo)
+    SKOD_DEPLOY_PATH  absolute install folder on the server, e.g. /opt/skod
 .EXAMPLE
+  $env:SKOD_DEPLOY_HOST = 'you@your-vps.example.com'; $env:SKOD_DEPLOY_PATH = '/opt/skod'
   deploy/deploy.ps1 dist/skodsborg
 #>
 param([Parameter(Mandatory)][string]$Path)
 $ErrorActionPreference = 'Stop'
 $PSNativeCommandUseErrorActionPreference = $true
 
-$Remote = 'you@your-vps.example.com'
-$AppDir = '/opt/apps/skodsborg'   # also hard-coded in skod.service (WorkingDirectory, ExecStart)
+$Remote = $env:SKOD_DEPLOY_HOST
+$AppDir = $env:SKOD_DEPLOY_PATH
 $Stage  = '/tmp/skodsborg-deploy'
+if (-not $Remote) { throw 'Set SKOD_DEPLOY_HOST to the SSH target, e.g. you@your-vps.example.com.' }
+# install.sh substitutes it into skod.service and runs sudo rm -rf on "$AppDir.new"/".old", so keep it simple.
+if ($AppDir -notmatch '^(/[A-Za-z0-9._-]+)+$') {
+    throw "Set SKOD_DEPLOY_PATH to an absolute folder on the server, e.g. /opt/skod (letters, digits, . _ - only)."
+}
 
 # Resolve against PowerShell's current location; .NET's GetFullPath uses the process directory, which `cd` doesn't change.
 $Path = $ExecutionContext.SessionState.Path.GetUnresolvedProviderPathFromPSPath($Path)

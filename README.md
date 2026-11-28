@@ -2,6 +2,19 @@
 
 Book classes at Kurhotel Skodsborg (skodsborg.try.be) without fighting the website. There's a phone-friendly web app and a command-line tool. [API.md](API.md) describes how the site works under the hood.
 
+> [!WARNING]
+> **Unofficial.** This project is not affiliated with, endorsed by or supported by Kurhotel Skodsborg or Trybe.
+> It has no API agreement: it signs in to skodsborg.try.be as you and uses the website the way a browser would.
+> That means:
+> - it can break whenever they change their site;
+> - automated access may not be allowed by their terms of service, so check them and use it at your own risk;
+> - bookings and cancellations it makes are real, so check your bookings on the official site if anything looks off.
+>
+> If you host the web app for others, you hold their Skodsborg sessions (and, if they tick "Keep me signed in",
+> their passwords), encrypted on your server. Only do that for people who trust you with that.
+>
+> Provided as is, without warranty; see [LICENSE](LICENSE) (MIT).
+
 ```
 src/Skod.Core          Trybe client, HTML scraping, models (shared)
 src/Skod.Web           ASP.NET Core Razor Pages + htmx web app (PWA)
@@ -31,7 +44,7 @@ dotnet run --project src/Skod.Web     # https://localhost:7180
 | `Skod:DataDir` | `App_Data` | SQLite database and Data Protection keys. **Back this up.** If the keys are lost, everyone has to sign in again. |
 | `Skod:BehindProxy` | `false` | Set to `true` when TLS ends at a reverse proxy, so the scheme and client IP are correct. |
 
-The app listens on whatever `ASPNETCORE_URLS` says. In production that's `http://127.0.0.1:5180`, behind Caddy. See [deploy/README.md](deploy/README.md) for the VPS setup (systemd + Caddy). Releases are `./build.ps1` followed by `deploy/deploy.ps1 dist/skodsborg`.
+The app listens on whatever `ASPNETCORE_URLS` says. In production that's `http://127.0.0.1:5180`, behind Caddy. See [deploy/README.md](deploy/README.md) for the VPS setup (systemd + Caddy). Releases are `./build.ps1` followed by `deploy/deploy.ps1 dist/skodsborg`, with the server in the `SKOD_DEPLOY_HOST` and `SKOD_DEPLOY_PATH` environment variables.
 
 ## CLI
 Put your login in `.env` in this folder, or in environment variables:

@@ -9,9 +9,10 @@ Type=exec
 # systemd runs the app as a throwaway unprivileged user created at start (no account to manage).
 # It owns only the StateDirectory below; everything else is read-only to it.
 DynamicUser=yes
-WorkingDirectory=/opt/apps/skodsborg
+# @APP_DIR@ is replaced by install.sh with SKOD_DEPLOY_PATH.
+WorkingDirectory=@APP_DIR@
 # Framework-dependent build: needs the ASP.NET Core 10 runtime (`dotnet --list-runtimes`).
-ExecStart=/usr/bin/dotnet /opt/apps/skodsborg/Skod.Web.dll
+ExecStart=/usr/bin/dotnet @APP_DIR@/Skod.Web.dll
 
 Environment=ASPNETCORE_ENVIRONMENT=Production
 # Loopback only: reachable through Caddy on the same machine, never directly from the internet.

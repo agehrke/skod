@@ -1,8 +1,13 @@
 #!/usr/bin/env bash
-# Runs on the VPS (uploaded and started by deploy.ps1). Usage: install.sh /opt/apps/skodsborg
+# Runs on the VPS (uploaded and started by deploy.ps1). Usage: install.sh <absolute app dir, e.g. /opt/skod>
 set -euo pipefail
 
 APP="${1:?usage: install.sh <app dir>}"
+# Guard the sudo rm -rf below and the substitution into skod.service.
+if ! [[ "$APP" =~ ^(/[A-Za-z0-9._-]+)+$ ]]; then
+  echo "App dir must be an absolute path of letters, digits, . _ - (got '$APP')." >&2
+  exit 1
+fi
 STAGE="$(cd "$(dirname "$0")" && pwd)"
 trap 'rm -rf "$STAGE"' EXIT
 
@@ -20,10 +25,11 @@ tar -xzf "$STAGE/app.tgz" -C "$APP.new" --no-same-owner --no-same-permissions
 cp "$STAGE/stats.sql" "$APP.new/stats.sql"
 chmod -R u=rwX,go=rX "$APP.new"
 
-# systemd unit.
-if ! sudo cmp -s "$STAGE/skod.service" /etc/systemd/system/skod.service; then
+# systemd unit, with the app dir filled in.
+sed "s|@APP_DIR@|$APP|g" "$STAGE/skod.service" > "$STAGE/skod.service.rendered"
+if ! sudo cmp -s "$STAGE/skod.service.rendered" /etc/systemd/system/skod.service; then
   echo "Installing skod.service"
-  sudo install -m 644 "$STAGE/skod.service" /etc/systemd/system/skod.service
+  sudo install -m 644 "$STAGE/skod.service.rendered" /etc/systemd/system/skod.service
   sudo systemctl daemon-reload
   sudo systemctl enable skod
 fi

@@ -8,14 +8,14 @@ The app is published framework-dependent, so the server needs the **ASP.NET Core
 
 | | |
 |---|---|
-| Server | `you@your-vps.example.com` (hard-coded in `deploy.ps1`) |
-| App | `/opt/apps/skodsborg`, previous version in `/opt/apps/skodsborg.old`; files owned by the deploying user, read-only to the service |
+| Server | `SKOD_DEPLOY_HOST` environment variable, e.g. `you@your-vps.example.com` (an SSH user with sudo) |
+| App | `SKOD_DEPLOY_PATH` environment variable, e.g. `/opt/skod`; previous version in `<path>.old`. Files are owned by the SSH user and read-only to the service |
 | Data | `/var/lib/skod` (a symlink to `/var/lib/private/skod`) |
 | Caddy site | `/etc/caddy/sites/skodsborg.caddy` |
 | Service | `skod` (`/etc/systemd/system/skod.service`) |
 
 ## One-time setup
-1. **DNS:** point an A/AAAA record (`skodsborg.agehrke.com`) at the VPS.
+1. **DNS:** point an A/AAAA record for your domain at the VPS, and put that domain in `skodsborg.caddy` (it has the author's).
 2. **Packages:**
    ```
    sudo apt install -y caddy libicu-dev tzdata curl sqlite3
@@ -29,12 +29,14 @@ The first deploy does everything else: it installs and enables the systemd unit.
 
 ## Each release (from your machine, PowerShell)
 ```
+$env:SKOD_DEPLOY_HOST = 'you@your-vps.example.com'   # e.g. in your PowerShell $PROFILE
+$env:SKOD_DEPLOY_PATH = '/opt/skod'
 ./build.ps1                          # tests, then publishes to dist/skodsborg
 deploy/deploy.ps1 dist/skodsborg     # installs that folder on the VPS
 ```
 - `build.ps1` options: `-Output <folder>`, `-SkipTests`. The build targets `linux-x64` (only that platform's native SQLite library is included); for an ARM server, change `--runtime` in `build.ps1` to `linux-arm64`.
 - `deploy.ps1` uploads the build together with `install.sh`, `skod.service` and `skodsborg.caddy`, then runs `install.sh` over `ssh -t` so sudo can prompt for your password. `install.sh`:
-  - unpacks the build into `/opt/apps/skodsborg`, moving the current version to `skodsborg.old`;
+  - unpacks the build into `SKOD_DEPLOY_PATH`, moving the current version to `<path>.old`;
   - updates the systemd unit if it changed;
   - restarts the service and checks it responds;
   - if the Caddy site file changed, installs it, runs `caddy validate` and reloads Caddy. If validation fails it puts the previous file back.
@@ -51,11 +53,11 @@ deploy/deploy.ps1 dist/skodsborg     # installs that folder on the VPS
 
   Useful filters: `journalctl -u skod -p warning` (warnings and errors only), `journalctl -u skod --since today | grep "Scrape problem"`,
   `journalctl -u skod | grep Stats: | tail -1`.
-- **Stats on demand:** `sudo sqlite3 -readonly /var/lib/skod/skod.db < /opt/apps/skodsborg/stats.sql` (users, activity, events per week, popular favourites).
+- **Stats on demand:** `sudo sqlite3 -readonly /var/lib/skod/skod.db < /opt/skod/stats.sql` (use your `SKOD_DEPLOY_PATH`) (users, activity, events per week, popular favourites).
 - **Status/restart:** `systemctl status skod`, `sudo systemctl restart skod`
 - **Roll back:**
   ```
-  sudo rm -rf /opt/apps/skodsborg && sudo mv /opt/apps/skodsborg.old /opt/apps/skodsborg && sudo systemctl restart skod
+  sudo rm -rf /opt/skod && sudo mv /opt/skod.old /opt/skod && sudo systemctl restart skod   # with your SKOD_DEPLOY_PATH
   ```
 - **Back up** `/var/lib/skod` (`skod.db*` and `keys/`):
   - Losing the keys signs everyone out.

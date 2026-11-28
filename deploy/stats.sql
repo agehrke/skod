@@ -1,5 +1,5 @@
 -- Usage stats on demand (the app also logs a "Stats:" line at startup and daily):
---   sudo sqlite3 -readonly /var/lib/skod/skod.db < /opt/apps/skodsborg/stats.sql   (deploy copies this file there)
+--   sudo sqlite3 -readonly /var/lib/skod/skod.db < <app dir>/stats.sql   (deploy copies this file into the app dir)
 -- Timestamps are ISO-8601 UTC text, so string comparison is chronological.
 .mode box
 
