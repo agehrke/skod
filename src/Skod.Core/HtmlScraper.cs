@@ -4,6 +4,7 @@ using System.Text.Json;
 using System.Text.RegularExpressions;
 using AngleSharp.Dom;
 using AngleSharp.Html.Parser;
+using Microsoft.Extensions.Logging;
 
 namespace Skod;
 
@@ -21,18 +22,34 @@ public static partial class HtmlScraper
     public static List<string> OrderIds(string html) =>
         OrderLinkRegex().Matches(html).Select(m => m.Groups[1].Value).Distinct().ToList();
 
-    /// <summary>Parses /my-account/orders/{id}. Each item carries a React cancel button whose data-* attributes we read.</summary>
-    public static Order ParseOrder(string orderId, string html)
+    /// <summary>
+    /// Parses /my-account/orders/{id}. Each item carries a React cancel button whose data-* attributes we read.
+    /// Anything missing that we rely on is reported to <paramref name="log"/> as a "Scrape problem" warning.
+    /// </summary>
+    public static Order ParseOrder(string orderId, string html, ILogger? log = null)
     {
+        void Problem(string what) => log?.LogWarning("Scrape problem: order {OrderId}: {Problem}", orderId, what);
+
         var doc = Parse(html);
         var orderRef = doc.QuerySelector("nav[aria-label='Breadcrumb'] [aria-current='page']")?.TextContent.Trim();
-        if (string.IsNullOrEmpty(orderRef)) orderRef = Ids.Short(orderId);
+        if (string.IsNullOrEmpty(orderRef))
+        {
+            Problem("no order reference in the breadcrumb");
+            orderRef = Ids.Short(orderId);
+        }
+
+        var buttons = doc.QuerySelectorAll("div.react-cancel-order-item-button");
+        if (buttons.Length == 0) Problem("no items (div.react-cancel-order-item-button not found)");
 
         var items = new List<OrderItem>();
-        foreach (var cancel in doc.QuerySelectorAll("div.react-cancel-order-item-button"))
+        foreach (var cancel in buttons)
         {
             var itemId = cancel.GetAttribute("data-item-id");
-            if (string.IsNullOrEmpty(itemId)) continue;
+            if (string.IsNullOrEmpty(itemId))
+            {
+                Problem("an item has no data-item-id");
+                continue;
+            }
             var li = cancel.Closest("li") ?? cancel.ParentElement!;
 
             string? offeringId = null, name = null;
@@ -52,11 +69,22 @@ public static partial class HtmlScraper
                         time = parsed;
                     if (p.TryGetProperty("duration", out var d) && d.ValueKind == JsonValueKind.Number) duration = d.GetInt32();
                 }
-                catch (JsonException) { /* fall back to visible text below */ }
+                catch (JsonException)
+                {
+                    Problem($"item {itemId} has data-props that isn't valid JSON");
+                }
             }
 
-            name ??= li.QuerySelector("img")?.GetAttribute("alt") ?? "?";
+            name ??= li.QuerySelector("img")?.GetAttribute("alt");
             time ??= ParseVisibleDateTime(li, out duration);
+            var cancelled = cancel.GetAttribute("data-cancelled") == "true";
+            if (name is null) Problem($"item {itemId} has no name");
+            name ??= "?";
+            if (time is null) Problem($"item {itemId} has no readable date/time");
+            // Matching bookings to schedule sessions needs the offering id (cancelled items are ignored anyway).
+            if (offeringId is null && !cancelled) Problem($"item {itemId} has no offeringId in data-props");
+            if (cancel.GetAttribute("data-can") == "true" && string.IsNullOrEmpty(cancel.GetAttribute("data-token")))
+                Problem($"item {itemId} can be cancelled but has no data-token");
 
             items.Add(new OrderItem(
                 OrderId: cancel.GetAttribute("data-order-id") ?? orderId,
@@ -69,7 +97,7 @@ public static partial class HtmlScraper
                 Badge: FindBadge(li, name),
                 CanCancel: cancel.GetAttribute("data-can") == "true",
                 CancelMessage: NullIfEmpty(cancel.GetAttribute("data-message")),
-                Cancelled: cancel.GetAttribute("data-cancelled") == "true",
+                Cancelled: cancelled,
                 Token: cancel.GetAttribute("data-token") ?? ""));
         }
 

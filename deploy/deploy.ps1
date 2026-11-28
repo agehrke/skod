@@ -25,7 +25,7 @@ try {
     Write-Host "==> Packing $Path"
     tar -C $Path -czf (Join-Path $local 'app.tgz') .
     # Upload text files with LF endings regardless of how they were checked out.
-    $files = 'install.sh', 'skod.service', 'skodsborg.caddy'
+    $files = 'install.sh', 'skod.service', 'skodsborg.caddy', 'stats.sql'
     foreach ($f in $files) {
         $text = (Get-Content -Raw (Join-Path $PSScriptRoot $f)) -replace "`r`n", "`n"
         [IO.File]::WriteAllText((Join-Path $local $f), $text)

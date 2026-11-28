@@ -64,7 +64,7 @@ sealed partial class App(CliArgs cli)
 
         using var http = TrybeClient.CreateHttpClient();
         var session = CliConfig.LoadSession();
-        var client = new TrybeClient(http, session, cli.Has("--verbose") ? Console.Error.WriteLine : null);
+        var client = new TrybeClient(http, session, new StderrLogger(cli.Has("--verbose")));
         try
         {
             var me = await client.EnsureLoggedInAsync(CliConfig.LoadCredentials());

@@ -18,7 +18,7 @@ The app is published framework-dependent, so the server needs the **ASP.NET Core
 1. **DNS:** point an A/AAAA record (`skodsborg.agehrke.com`) at the VPS.
 2. **Packages:**
    ```
-   sudo apt install -y caddy libicu-dev tzdata curl
+   sudo apt install -y caddy libicu-dev tzdata curl sqlite3
    ```
    - .NET needs ICU for culture and accent-insensitive search. `libicu-dev` installs the right `libicuNN` for your release.
    - `tzdata` provides the Europe/Copenhagen time zone.
@@ -40,7 +40,18 @@ deploy/deploy.ps1 dist/skodsborg     # installs that folder on the VPS
   - if the Caddy site file changed, installs it, runs `caddy validate` and reloads Caddy. If validation fails it puts the previous file back.
 
 ## Operations
-- **Logs:** `journalctl -u skod -f`
+- **Logs:** `journalctl -u skod -f`. What's in them:
+  - Failures: unhandled errors (with stack trace), failed or timed-out calls to skodsborg.try.be, and failed
+    schedule loads, bookings and cancellations. Successful requests aren't logged.
+  - Sign-ins, rejected and throttled sign-ins, silent re-logins, sign-outs, bookings and cancellations. Emails appear only as
+    `email:<10 hex>`, a keyed hash (key in `/var/lib/skod/log.key`), so repeated attempts can be correlated without the address.
+  - `Scrape problem: ...` warnings when a Trybe page or response doesn't have the shape the app expects, i.e. the site has
+    probably changed. Check these first when something looks wrong.
+  - A `Stats:` line at startup and every 24 hours.
+
+  Useful filters: `journalctl -u skod -p warning` (warnings and errors only), `journalctl -u skod --since today | grep "Scrape problem"`,
+  `journalctl -u skod | grep Stats: | tail -1`.
+- **Stats on demand:** `sudo sqlite3 -readonly /var/lib/skod/skod.db < /opt/apps/skodsborg/stats.sql` (users, activity, events per week, popular favourites).
 - **Status/restart:** `systemctl status skod`, `sudo systemctl restart skod`
 - **Roll back:**
   ```

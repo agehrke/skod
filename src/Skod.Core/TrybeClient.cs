@@ -1,21 +1,30 @@
+using System.Diagnostics;
 using System.Net;
 using System.Net.Http.Json;
 using System.Text.Json;
+using Microsoft.Extensions.Logging;
+using Microsoft.Extensions.Logging.Abstractions;
 
 namespace Skod;
 
-public class TrybeException(string message) : Exception(message);
+public class TrybeException(string message, Exception? inner = null) : Exception(message, inner);
 
 /// <summary>The Trybe session is missing or expired; logging in again should fix it.</summary>
 public sealed class TrybeAuthException(string message) : TrybeException(message);
+
+/// <summary>A Trybe page or API response didn't have the expected shape; the site has probably changed.</summary>
+public sealed class TrybeParseException(string message, Exception? inner = null) : TrybeException(message, inner);
 
 /// <summary>
 /// Client for the Trybe-powered shop at skodsborg.try.be, acting as one logged-in customer.
 /// Cheap to create: share one <see cref="HttpClient"/> from <see cref="CreateHttpClient"/> and pass a
 /// per-user <see cref="TrybeSession"/>. See API.md for the reverse-engineered endpoints.
+/// Logs failed requests and anything that suggests the site changed as warnings ("Scrape problem: ..."); each request at Debug.
 /// </summary>
-public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<string>? log = null)
+public sealed class TrybeClient(HttpClient http, TrybeSession session, ILogger? logger = null)
 {
+    readonly ILogger _log = logger ?? NullLogger.Instance;
+
     public const string BaseUrl = "https://skodsborg.try.be";
     public const string SiteId = "a1ecf099-7de7-4b0f-80e4-022d3e414f5f";
     static readonly Uri BaseUri = new(BaseUrl);
@@ -54,14 +63,22 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
     {
         using var res = await SendAsync(HttpMethod.Get, "/my-account/me", json: true);
         if (res.StatusCode != HttpStatusCode.OK) return null;
+        Me? me;
         try
         {
-            return (await res.Content.ReadFromJsonAsync<DataEnvelope<Me>>(Json))?.Data;
+            me = (await res.Content.ReadFromJsonAsync<DataEnvelope<Me>>(Json))?.Data;
         }
-        catch (JsonException)
+        catch (JsonException e)
         {
+            _log.LogWarning(e, "Scrape problem: /my-account/me returned JSON that doesn't match the expected shape");
             return null;
         }
+        if (string.IsNullOrEmpty(me?.Id))
+        {
+            _log.LogWarning("Scrape problem: /my-account/me returned no customer id");
+            return null;
+        }
+        return me;
     }
 
     /// <summary>Reuses the session if still valid, otherwise logs in.</summary>
@@ -73,8 +90,8 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
     {
         session.Clear();
         var html = await GetHtmlAsync("/login");
-        var token = HtmlScraper.InputValue(html, "_token") ?? throw new TrybeException("Login page has no _token field.");
-        var brand = HtmlScraper.InputValue(html, "brand_id") ?? throw new TrybeException("Login page has no brand_id field.");
+        var token = HtmlScraper.InputValue(html, "_token") ?? throw ParseProblem("the login page has no _token field");
+        var brand = HtmlScraper.InputValue(html, "brand_id") ?? throw ParseProblem("the login page has no brand_id field");
 
         using (var res = await SendAsync(HttpMethod.Post, "/login", new FormUrlEncodedContent(new Dictionary<string, string>
                {
@@ -86,12 +103,12 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
         {
             var location = res.Headers.Location?.ToString() ?? "";
             if (!IsRedirect(res.StatusCode))
-                throw new TrybeException($"Login failed (HTTP {(int)res.StatusCode}).");
+                throw ParseProblem($"the login form answered HTTP {(int)res.StatusCode} instead of redirecting");
             if (location.Contains("/login", StringComparison.OrdinalIgnoreCase))
                 throw new TrybeAuthException("Wrong email or password.");
         }
 
-        return await TryGetMeAsync() ?? throw new TrybeException("Logged in, but the account page is not accessible.");
+        return await TryGetMeAsync() ?? throw ParseProblem("logged in, but /my-account/me doesn't return the customer");
     }
 
     /// <summary>Logs out on the website (best effort) and clears the session.</summary>
@@ -123,11 +140,18 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
         var responses = await Task.WhenAll(chunks);
 
         // Anonymous requests get 200 with empty lists instead of 401, so tell "nothing scheduled" from "logged out".
-        if (responses.All(r => r.Data.Count == 0 && (r.Practitioners?.Count ?? 0) == 0) && await TryGetMeAsync() is null)
+        if (responses.All(r => (r.Data?.Count ?? 0) == 0 && (r.Practitioners?.Count ?? 0) == 0) && await TryGetMeAsync() is null)
             throw new TrybeAuthException("Not logged in to Trybe.");
 
-        return responses
-            .SelectMany(r => r.Data)
+        // System.Text.Json doesn't enforce the records' non-null properties; drop (and report) sessions missing them.
+        var sessions = responses.SelectMany(r => r.Data ?? []).ToList();
+        static bool Complete(Session? s) => !string.IsNullOrEmpty(s?.Id) && !string.IsNullOrEmpty(s.SessionType?.Id) && s.SessionType.Name is not null;
+        var broken = sessions.Count(s => !Complete(s));
+        if (broken > 0)
+            _log.LogWarning("Scrape problem: {Broken} of {Total} schedule sessions lack an id, session_type.id or session_type.name", broken, sessions.Count);
+
+        return sessions
+            .Where(Complete)
             .DistinctBy(s => s.Id)
             .Where(s => Clock.LocalDate(s.StartTime) is var d && d >= from && d <= to)
             .OrderBy(s => s.StartTime)
@@ -140,8 +164,12 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
     public async Task<List<Order>> GetOrdersAsync(bool previous = false)
     {
         var html = await GetHtmlAsync(previous ? "/my-account/orders?previous=true" : "/my-account/orders");
-        var orders = await Task.WhenAll(HtmlScraper.OrderIds(html).Select(async id =>
-            HtmlScraper.ParseOrder(id, await GetHtmlAsync($"/my-account/orders/{id}"))));
+        var ids = HtmlScraper.OrderIds(html);
+        // No order links is normal for a new account, but then the page should at least be the orders page.
+        if (ids.Count == 0 && !html.Contains("/my-account/orders", StringComparison.Ordinal))
+            _log.LogWarning("Scrape problem: /my-account/orders has no order links and doesn't look like the orders page");
+        var orders = await Task.WhenAll(ids.Select(async id =>
+            HtmlScraper.ParseOrder(id, await GetHtmlAsync($"/my-account/orders/{id}"), _log)));
         return orders.ToList();
     }
 
@@ -188,7 +216,8 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
             ThrowIfUnauthenticated(res);
             if (!res.IsSuccessStatusCode)
                 throw new TrybeException("Could not add the class to the basket: " + await ErrorText(res));
-            basket = (await res.Content.ReadFromJsonAsync<DataEnvelope<Basket>>(Json))!.Data;
+            basket = (await ReadJsonAsync<DataEnvelope<Basket>>(res, "/basket/add-item"))?.Data
+                     ?? throw ParseProblem("/basket/add-item returned no basket");
         }
 
         if (basket.Items.Count != 1)
@@ -210,6 +239,8 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
         }
 
         var order = HtmlScraper.ParseWindowOrder(await GetHtmlAsync("/checkout/success"));
+        if (order is null)
+            _log.LogWarning("Scrape problem: booked, but /checkout/success has no readable window.order");
         return new BookingResult(order?.Id, order?.Ref, item.WillBeWaitlisted);
     }
 
@@ -229,7 +260,20 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
             var cookieHeader = session.Cookies.GetCookieHeader(uri);
             if (cookieHeader.Length > 0) req.Headers.TryAddWithoutValidation("Cookie", cookieHeader);
 
-            var res = await http.SendAsync(req);
+            var watch = Stopwatch.StartNew();
+            HttpResponseMessage res;
+            try
+            {
+                res = await http.SendAsync(req);
+            }
+            catch (Exception e) when (e is HttpRequestException or TaskCanceledException)
+            {
+                _log.LogWarning("Trybe {Method} {Path} failed after {Elapsed} ms: {Error}", method, LogPath(path), watch.ElapsedMilliseconds, e.Message);
+                throw;
+            }
+            _log.LogDebug("Trybe {Method} {Path} -> {Status} in {Elapsed} ms", method, LogPath(path), (int)res.StatusCode, watch.ElapsedMilliseconds);
+            if (res.Headers.Location is { } location)
+                _log.LogDebug("Trybe {Path} redirected to {Location}", LogPath(path), location);
 
             if (res.Headers.TryGetValues("Set-Cookie", out var setCookies))
             {
@@ -243,7 +287,6 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
                 }
             }
 
-            log?.Invoke($"  {method} {path} -> {(int)res.StatusCode}{(res.Headers.Location is { } l ? " => " + l : "")}");
             return res;
         }
         finally
@@ -266,9 +309,31 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, Action<st
         using var res = await SendAsync(HttpMethod.Get, path, json: true);
         ThrowIfUnauthenticated(res);
         if (!res.IsSuccessStatusCode)
-            throw new TrybeException($"GET {path.Split('?')[0]} failed: {await ErrorText(res)}");
-        return await res.Content.ReadFromJsonAsync<T>(Json) ?? throw new TrybeException($"GET {path} returned no data.");
+            throw new TrybeException($"GET {LogPath(path)} failed: {await ErrorText(res)}");
+        return await ReadJsonAsync<T>(res, path) ?? throw ParseProblem($"GET {LogPath(path)} returned no data");
     }
+
+    async Task<T?> ReadJsonAsync<T>(HttpResponseMessage res, string path)
+    {
+        try
+        {
+            return await res.Content.ReadFromJsonAsync<T>(Json);
+        }
+        catch (JsonException e)
+        {
+            throw ParseProblem($"{LogPath(path)} returned JSON that doesn't match {typeof(T).Name}", e);
+        }
+    }
+
+    /// <summary>Logs the problem (so it's seen even if a caller swallows it) and returns the exception to throw.</summary>
+    TrybeParseException ParseProblem(string what, Exception? inner = null)
+    {
+        _log.LogWarning(inner, "Scrape problem: {Problem}", what);
+        return new TrybeParseException($"Skodsborg's site answered in an unexpected way ({what}).", inner);
+    }
+
+    /// <summary>Query strings (dates, ids) only add noise to logs.</summary>
+    static string LogPath(string path) => path.Split('?')[0];
 
     static void ThrowIfUnauthenticated(HttpResponseMessage res)
     {

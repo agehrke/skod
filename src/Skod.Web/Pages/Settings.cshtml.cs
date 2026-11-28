@@ -8,7 +8,7 @@ namespace Skod.Web.Pages;
 
 public sealed record FavOption(FavoriteKind Kind, string Id, string Name, int Upcoming, bool On);
 
-public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule, UserStore store) : PageModel
+public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedule, UserStore store, ILogger<SettingsModel> log) : PageModel
 {
     TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
 
@@ -30,6 +30,7 @@ public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
         }
         catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
         {
+            log.LogWarning(e, "Loading the schedule for favourites failed");
             Error = "Couldn't load the schedule, so only your current favourites are shown.";
             sessions = [];
         }

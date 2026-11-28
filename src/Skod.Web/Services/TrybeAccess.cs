@@ -38,7 +38,7 @@ public sealed class TrybeAccess
     readonly IMemoryCache _cache;
     readonly UserLocks _locks;
     readonly ILogger<TrybeAccess> _log;
-    readonly HttpClient _http;
+    readonly TrybeHttp _http;
 
     readonly Lazy<Task<UserRecord>> _user;
     readonly Lazy<Task<TrybeClient>> _client;
@@ -57,7 +57,7 @@ public sealed class TrybeAccess
         _cache = cache;
         _locks = locks;
         _log = log;
-        _http = http.Client;
+        _http = http;
         _user = new Lazy<Task<UserRecord>>(LoadUserAsync);
         _client = new Lazy<Task<TrybeClient>>(CreateClientAsync);
     }
@@ -105,7 +105,14 @@ public sealed class TrybeAccess
         var me = (await GetUserAsync()).ToMe();
         try
         {
-            return await RunAsync(c => c.BookAsync(session, me));
+            var result = await RunAsync(c => c.BookAsync(session, me));
+            await RecordAsync(result.Waitlisted ? Events.Waitlist : Events.Book);
+            return result;
+        }
+        catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
+        {
+            await RecordAsync(Events.BookFailed);
+            throw;
         }
         finally
         {
@@ -124,6 +131,12 @@ public sealed class TrybeAccess
                 await c.CancelAsync(item);
                 return true;
             });
+            await RecordAsync(Events.Cancel);
+        }
+        catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
+        {
+            await RecordAsync(Events.CancelFailed);
+            throw;
         }
         finally
         {
@@ -144,6 +157,21 @@ public sealed class TrybeAccess
         }
         await _store.SignOutAsync(UserId);
         InvalidateOrdersCache();
+        await RecordAsync(Events.SignOut);
+        _log.LogInformation("Signed out {UserId}", UserId);
+    }
+
+    /// <summary>Stats only: a failed write must never fail the user's action.</summary>
+    async Task RecordAsync(string kind)
+    {
+        try
+        {
+            await _store.AddEventAsync(UserId, kind);
+        }
+        catch (Microsoft.Data.Sqlite.SqliteException e)
+        {
+            _log.LogWarning(e, "Couldn't record {Event} for {UserId}", kind, UserId);
+        }
     }
 
     void InvalidateAfterChange(ScheduleCache schedule)
@@ -171,7 +199,7 @@ public sealed class TrybeAccess
         var user = await GetUserAsync();
         _persistedJson = _protector.UnprotectSession(user.ProtectedSession);
         _session = TrybeSession.Deserialize(_persistedJson);
-        return new TrybeClient(_http, _session, m => _log.LogDebug("Trybe{Request}", m));
+        return _http.CreateClient(_session);
     }
 
     async Task<T> RunAsync<T>(Func<TrybeClient, Task<T>> op)
@@ -202,7 +230,11 @@ public sealed class TrybeAccess
 
             var user = await GetUserAsync();
             var password = _protector.UnprotectPassword(user.ProtectedPassword);
-            if (password is null) throw new NeedsLoginException("expired");
+            if (password is null)
+            {
+                _log.LogInformation("Trybe session expired for {UserId} and no password is stored; asking them to sign in", user.Id);
+                throw new NeedsLoginException("expired");
+            }
 
             _log.LogInformation("Trybe session expired for {UserId}; logging in again", user.Id);
             try
@@ -211,10 +243,12 @@ public sealed class TrybeAccess
             }
             catch (TrybeAuthException)
             {
+                _log.LogWarning("Silent re-login for {UserId} was rejected (password changed?); stored password removed", user.Id);
                 await _store.ForgetPasswordAsync(user.Id);
                 throw new NeedsLoginException("password");
             }
             _generation++;
+            await RecordAsync(Events.Relogin);
         }
         finally
         {

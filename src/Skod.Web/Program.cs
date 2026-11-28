@@ -1,3 +1,4 @@
+using System.Security.Claims;
 using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Authentication.Cookies;
 using Microsoft.AspNetCore.Authorization;
@@ -31,6 +32,8 @@ builder.Services.AddSingleton<TrybeHttp>();
 builder.Services.AddSingleton<ScheduleCache>();
 builder.Services.AddSingleton<UserLocks>();
 builder.Services.AddSingleton<LoginThrottle>();
+builder.Services.AddSingleton(new EmailTagger(Path.Combine(dataDir, "log.key")));
+builder.Services.AddHostedService<StatsLogger>();
 builder.Services.AddMemoryCache();
 builder.Services.AddSingleton<TrybeAccessFactory>();
 
@@ -107,6 +110,8 @@ app.UseRouting();
 app.UseAuthentication();
 app.UseAuthorization();
 
+var authLog = app.Services.GetRequiredService<ILoggerFactory>().CreateLogger("Skod.Auth");
+
 // The Trybe session expired and can't be renewed silently: drop the app cookie and send the user to the login page.
 app.Use(async (ctx, next) =>
 {
@@ -116,6 +121,7 @@ app.Use(async (ctx, next) =>
     }
     catch (NeedsLoginException e) when (!ctx.Response.HasStarted)
     {
+        authLog.LogInformation("Sending {UserId} to the login page ({Reason})", ctx.User.FindFirstValue(ClaimTypes.NameIdentifier) ?? "-", e.Reason);
         await ctx.SignOutAsync();
         var url = $"/login?reason={Uri.EscapeDataString(e.Reason)}";
         if (ctx.Request.Headers.ContainsKey("HX-Request"))

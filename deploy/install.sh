@@ -17,6 +17,7 @@ fi
 sudo rm -rf "$APP.new"
 sudo install -d -o "$(id -un)" -g "$(id -gn)" "$APP.new"
 tar -xzf "$STAGE/app.tgz" -C "$APP.new" --no-same-owner --no-same-permissions
+cp "$STAGE/stats.sql" "$APP.new/stats.sql"
 chmod -R u=rwX,go=rX "$APP.new"
 
 # systemd unit.

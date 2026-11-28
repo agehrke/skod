@@ -7,10 +7,46 @@ using Microsoft.Extensions.Caching.Memory;
 namespace Skod.Web.Services;
 
 /// <summary>The one HTTP client shared by all users (cookies are per <see cref="TrybeSession"/>).</summary>
-public sealed class TrybeHttp : IDisposable
+public sealed class TrybeHttp(ILoggerFactory loggers) : IDisposable
 {
+    readonly ILogger _log = loggers.CreateLogger("Skod.Trybe");
+
     public HttpClient Client { get; } = TrybeClient.CreateHttpClient();
+
+    /// <summary>A client for one user's session; logs requests and scrape problems under "Skod.Trybe".</summary>
+    public TrybeClient CreateClient(TrybeSession session) => new(Client, session, _log);
+
     public void Dispose() => Client.Dispose();
+}
+
+/// <summary>
+/// Pseudonymous stand-in for an email address in logs: a keyed hash, so the same address always gets the same tag
+/// (failed attempts can be correlated) but the address can't be recovered or guessed from the log alone.
+/// The key is created once in the data folder.
+/// </summary>
+public sealed class EmailTagger
+{
+    readonly byte[] _key;
+
+    public EmailTagger(string keyPath)
+    {
+        if (File.Exists(keyPath))
+        {
+            _key = File.ReadAllBytes(keyPath);
+        }
+        else
+        {
+            _key = RandomNumberGenerator.GetBytes(32);
+            File.WriteAllBytes(keyPath, _key);
+        }
+    }
+
+    public string Tag(string? email)
+    {
+        var normalized = (email ?? "").Trim().ToLowerInvariant();
+        var hash = HMACSHA256.HashData(_key, System.Text.Encoding.UTF8.GetBytes(normalized));
+        return "email:" + Convert.ToHexStringLower(hash.AsSpan(0, 5));
+    }
 }
 
 /// <summary>Encrypts Trybe sessions and (opt-in) passwords at rest with ASP.NET Data Protection.</summary>

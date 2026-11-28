@@ -9,7 +9,8 @@ using Skod.Web.Services;
 
 namespace Skod.Web.Pages;
 
-public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector protector, LoginThrottle throttle, ILogger<LoginModel> log)
+public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector protector, LoginThrottle throttle,
+    EmailTagger emails, ILogger<LoginModel> log)
     : PageModel
 {
     [BindProperty, Required, EmailAddress] public string Email { get; set; } = "";
@@ -40,14 +41,16 @@ public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector pro
         }
 
         var ip = HttpContext.Connection.RemoteIpAddress?.ToString() ?? "unknown";
+        var emailTag = emails.Tag(Email);
         if (!throttle.TryAcquire(ip, Email))
         {
+            log.LogWarning("Sign-in throttled for {Email} from {Ip}", emailTag, ip);
             Error = "Too many sign-in attempts. Wait a few minutes and try again.";
             return Page();
         }
 
         var session = new TrybeSession();
-        var client = new TrybeClient(http.Client, session);
+        var client = http.CreateClient(session);
         Me me;
         try
         {
@@ -55,12 +58,13 @@ public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector pro
         }
         catch (TrybeAuthException)
         {
+            log.LogInformation("Sign-in rejected by Trybe (wrong email or password) for {Email}", emailTag);
             Error = "Wrong email or password. Use the same login as on skodsborg.try.be.";
             return Page();
         }
         catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
         {
-            log.LogWarning(e, "Trybe login failed");
+            log.LogWarning(e, "Sign-in failed for {Email}: Trybe unreachable or answered unexpectedly", emailTag);
             Error = "Couldn't reach Skodsborg's booking site. Try again in a moment.";
             return Page();
         }
@@ -89,7 +93,8 @@ public class LoginModel(TrybeHttp http, UserStore store, CredentialProtector pro
             AllowRefresh = true,
         });
 
-        log.LogInformation("Signed in {UserId} (keep signed in: {Keep})", me.Id, KeepSignedIn);
+        await store.AddEventAsync(me.Id, Events.Login);
+        log.LogInformation("Signed in {UserId} ({Email}), keep signed in: {Keep}", me.Id, emailTag, KeepSignedIn);
         return LocalRedirect(SafeReturnUrl);
     }
 
