@@ -15,6 +15,15 @@ Book classes at Kurhotel Skodsborg (skodsborg.try.be) without fighting the websi
 >
 > Provided as is, without warranty; see [LICENSE](LICENSE) (MIT).
 
+<p>
+  <a href="screenshots/schedule.png"><img src="screenshots/schedule.png" width="200" alt="Schedule for today with places left and Book and Waitlist buttons"></a>
+  <a href="screenshots/schedule-favourites.png"><img src="screenshots/schedule-favourites.png" width="200" alt="Schedule filtered to favourite classes"></a>
+  <a href="screenshots/bookings.png"><img src="screenshots/bookings.png" width="200" alt="Upcoming bookings with Cancel and Leave waitlist buttons"></a>
+  <a href="screenshots/favourites.png"><img src="screenshots/favourites.png" width="200" alt="Favourites: star class types and instructors"></a>
+</p>
+
+# Code 
+
 ```
 src/Skod.Core          Trybe client, HTML scraping, models (shared)
 src/Skod.Web           ASP.NET Core Razor Pages + htmx web app (PWA)
