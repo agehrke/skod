@@ -365,6 +365,10 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
 
 .row-form { display: flex; align-items: center; justify-content: space-between; gap: .75rem; margin-bottom: .6rem; }
 
+.facts { display: grid; grid-template-columns: auto 1fr; gap: .35rem 1rem; margin: 0 0 .8rem; }
+.facts dt { color: var(--muted); }
+.facts dd { margin: 0; overflow-wrap: anywhere; }
+
 .switch {
     position: relative;
     flex: 0 0 auto;

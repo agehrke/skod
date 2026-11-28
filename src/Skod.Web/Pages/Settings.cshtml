@@ -41,22 +41,3 @@
         </button>
     </form>
 </section>
-
-<section class="card">
-    <h2>Account</h2>
-    <p>@Model.Me.FullName<br /><span class="muted">@Model.Me.Email</span></p>
-    @if (Model.Me.KeepsSignedIn)
-    {
-        <form method="post" asp-page-handler="ForgetPassword" class="row-form">
-            <span class="small">You stay signed in: your password is stored encrypted.</span>
-            <button type="submit" class="btn btn-sm btn-ghost">Forget password</button>
-        </form>
-    }
-    else
-    {
-        <p class="small muted">Your password is not stored. You'll be asked to sign in again when your Skodsborg session expires (after about 2 hours of inactivity).</p>
-    }
-    <form method="post" asp-page-handler="SignOut">
-        <button type="submit" class="btn btn-ghost btn-block">Sign out</button>
-    </form>
-</section>

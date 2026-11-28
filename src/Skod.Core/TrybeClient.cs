@@ -61,23 +61,23 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, ILogger? 
     /// <summary>Returns the logged-in customer, or null if the session is not (or no longer) logged in.</summary>
     public async Task<Me?> TryGetMeAsync()
     {
-        using var res = await SendAsync(HttpMethod.Get, "/my-account/me", json: true);
-        if (res.StatusCode != HttpStatusCode.OK) return null;
-        Me? me;
         try
         {
-            me = (await res.Content.ReadFromJsonAsync<DataEnvelope<Me>>(Json))?.Data;
+            return await GetMeAsync();
         }
-        catch (JsonException e)
+        catch (TrybeException e) when (e is TrybeAuthException or TrybeParseException) // a parse problem is already logged
         {
-            _log.LogWarning(e, "Scrape problem: /my-account/me returned JSON that doesn't match the expected shape");
             return null;
         }
-        if (string.IsNullOrEmpty(me?.Id))
-        {
-            _log.LogWarning("Scrape problem: /my-account/me returned no customer id");
-            return null;
-        }
+    }
+
+    /// <summary>The logged-in customer's profile. Throws <see cref="TrybeAuthException"/> when not logged in.</summary>
+    public async Task<Me> GetMeAsync()
+    {
+        using var res = await SendAsync(HttpMethod.Get, "/my-account/me", json: true);
+        if (res.StatusCode != HttpStatusCode.OK) throw new TrybeAuthException("Not logged in to Trybe.");
+        var me = (await ReadJsonAsync<DataEnvelope<Me>>(res, "/my-account/me"))?.Data;
+        if (string.IsNullOrEmpty(me?.Id)) throw ParseProblem("/my-account/me returned no customer id");
         return me;
     }
 

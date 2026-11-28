@@ -32,6 +32,7 @@ public sealed class TrybeAccess
 {
     public const int DaysAhead = 14;
     static readonly TimeSpan OrdersTtl = TimeSpan.FromMinutes(2);
+    static readonly TimeSpan ProfileTtl = TimeSpan.FromMinutes(10);
 
     readonly UserStore _store;
     readonly CredentialProtector _protector;
@@ -96,6 +97,16 @@ public sealed class TrybeAccess
 
     public Task<List<Favorite>> GetFavoritesAsync() => _store.GetFavoritesAsync(UserId);
 
+    /// <summary>The user's Trybe profile. Kept in memory only (never in SQLite), and dropped at sign-out.</summary>
+    public async Task<Me> GetProfileAsync()
+    {
+        var key = ProfileKey;
+        if (_cache.TryGetValue(key, out Me? cached) && cached != null) return cached;
+        var me = await RunAsync(c => c.GetMeAsync());
+        _cache.Set(key, me, ProfileTtl);
+        return me;
+    }
+
     // ------------------------------------------------------------------ writes
 
     /// <summary>Books <paramref name="session"/> and clears <paramref name="schedule"/>, since places left changed.</summary>
@@ -155,8 +166,9 @@ public sealed class TrybeAccess
         {
             // Best effort: the Trybe session is dropped below either way.
         }
-        await _store.SignOutAsync(UserId);
+        await _store.SignOutAsync(UserId); // drops the stored Trybe cookies and password
         InvalidateOrdersCache();
+        _cache.Remove(ProfileKey);
         await RecordAsync(Events.SignOut);
         _log.LogInformation("Signed out {UserId}", UserId);
     }
@@ -188,6 +200,7 @@ public sealed class TrybeAccess
     }
 
     string OrdersKey(bool previous) => $"orders:{UserId}:{previous}";
+    string ProfileKey => $"profile:{UserId}";
 
     // ------------------------------------------------------------------ session handling
 

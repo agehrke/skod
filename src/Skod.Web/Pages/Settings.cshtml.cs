@@ -1,4 +1,3 @@
-using Microsoft.AspNetCore.Authentication;
 using Microsoft.AspNetCore.Mvc;
 using Microsoft.AspNetCore.Mvc.RazorPages;
 using Skod.Web.Data;
@@ -65,18 +64,5 @@ public class SettingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
     {
         await store.SetFavoritesOnlyAsync(User.UserId(), value);
         return RedirectToPage();
-    }
-
-    public async Task<IActionResult> OnPostForgetPasswordAsync()
-    {
-        await store.ForgetPasswordAsync(User.UserId());
-        return RedirectToPage();
-    }
-
-    public async Task<IActionResult> OnPostSignOutAsync()
-    {
-        await Trybe.SignOutAsync();
-        await HttpContext.SignOutAsync();
-        return Redirect("/login");
     }
 }

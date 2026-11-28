@@ -40,11 +40,12 @@ dotnet run --project src/Skod.Web     # https://localhost:7180
 - **Schedule:** 14 days ahead, with places left, your bookings marked, search, and ★ Favourites and Free spots filters. Booking and joining a waitlist take two taps and ask for confirmation.
 - **Bookings:** upcoming and previous bookings, with cancel or leave-waitlist buttons and duplicates flagged.
 - **Favourites:** star class types and instructors, and optionally show only favourites by default.
+- **Profile:** your name, email and phone from Skodsborg, read-only and never stored by the app (edit them on the official site), plus sign out.
 - **Add to the home screen** (Safari → Share → Add to Home Screen) and it opens full-screen like an app.
 
 ### How sign-in works
 - The server logs in to skodsborg.try.be on the user's behalf and keeps that site's session cookies encrypted (ASP.NET Data Protection) in SQLite. The browser only gets the app's own cookie.
-- **Keep me signed in** (optional) also stores the password encrypted, so the server can log in again silently when the Trybe session expires after about 2 hours of inactivity. Without it, the user is asked to sign in again. Users can remove a stored password under Favourites → Account.
+- **Keep me signed in** (optional) also stores the password encrypted, so the server can log in again silently when the Trybe session expires after about 2 hours of inactivity. Without it, the user is asked to sign in again. Users can remove a stored password under Profile. **Sign out** (also under Profile) logs out of the site and deletes the stored session and password; favourites are kept.
 - Login attempts are rate-limited per IP and per email. Every POST is protected against CSRF.
 
 ### Configuration (`appsettings.json` or environment variables such as `Skod__DataDir`)

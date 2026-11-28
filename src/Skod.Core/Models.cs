@@ -26,7 +26,7 @@ public sealed record Session(
     public string ShortId => Ids.Short(Id);
 }
 
-public sealed record Me(string Id, string FirstName, string LastName, string FullName, string Email);
+public sealed record Me(string Id, string FirstName, string LastName, string FullName, string Email, string? Phone = null);
 
 public sealed record Basket(string? Id, string? OrderRef, string Status, List<BasketItem> Items);
 
