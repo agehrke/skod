@@ -23,6 +23,18 @@ public static partial class HtmlScraper
         OrderLinkRegex().Matches(html).Select(m => m.Groups[1].Value).Distinct().ToList();
 
     /// <summary>
+    /// The path and query of the list's next page (Laravel's paginator: <c>a[rel=next]</c>, 5 orders a page),
+    /// or null on the last page. Links to other hosts are ignored.
+    /// </summary>
+    public static string? NextPagePath(string html, Uri baseUri)
+    {
+        var href = Parse(html).QuerySelector("a[rel='next']")?.GetAttribute("href");
+        if (string.IsNullOrWhiteSpace(href) || !Uri.TryCreate(baseUri, href, out var next) || next.Host != baseUri.Host)
+            return null;
+        return next.PathAndQuery;
+    }
+
+    /// <summary>
     /// Parses /my-account/orders/{id}. Each item carries a React cancel button whose data-* attributes we read.
     /// Anything missing that we rely on is reported to <paramref name="log"/> as a "Scrape problem" warning.
     /// </summary>

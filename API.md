@@ -47,7 +47,7 @@ The platform is Trybe (try.be), a Laravel backend with React islands mounted on 
 - The site doesn't stop you booking a class you already hold. The CLI refuses unless you pass `--force`.
 
 ## Orders ✅
-- `GET /my-account/orders` (upcoming) and `?previous=true` (previous) are HTML pages that list order cards. Each card links to `/my-account/orders/{orderId}` and has a ref like `ACA6BC`. No pagination has been seen so far.
+- `GET /my-account/orders` (upcoming) and `?previous=true` (previous) are HTML pages that list order cards. Each card links to `/my-account/orders/{orderId}` and has a ref like `ACA6BC`. The lists are paginated with Laravel's paginator at 5 orders a page: `nav[aria-label="Pagination Navigation"]` holds an absolute `a[rel=next]` link to `?page=2` (or `?previous=true&page=2`), and the last page has no `rel=next`. The client follows `rel=next` (seen 2026-12-05).
 - "Upcoming" orders can contain items that are already in the past. The CLI filters those out.
 - `GET /my-account/orders/{orderId}` is HTML.
   - The order ref is in `nav[aria-label=Breadcrumb] [aria-current=page]`.

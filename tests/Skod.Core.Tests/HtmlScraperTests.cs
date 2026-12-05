@@ -16,6 +16,30 @@ public class HtmlScraperTests
         Assert.Equal(ids.Count, ids.Distinct().Count());
     }
 
+    static readonly Uri Base = new("https://skodsborg.try.be/");
+
+    [Fact]
+    public void NextPagePath_follows_rel_next_and_keeps_the_query()
+    {
+        // Shape of Laravel's paginator as captured 2026-12-05.
+        var html = """
+            <nav role="navigation" aria-label="Pagination Navigation">
+              <a href="https://skodsborg.try.be/my-account/orders?previous=true&amp;page=2" aria-label="Go to page 2">2</a>
+              <a href="https://skodsborg.try.be/my-account/orders?previous=true&amp;page=2" rel="next" aria-label="Next">&rsaquo;</a>
+            </nav>
+            """;
+        Assert.Equal("/my-account/orders?previous=true&page=2", HtmlScraper.NextPagePath(html, Base));
+    }
+
+    [Fact]
+    public void NextPagePath_is_null_on_the_last_page_or_for_other_hosts()
+    {
+        var last = """<nav aria-label="Pagination Navigation"><a href="https://skodsborg.try.be/my-account/orders?page=1" rel="prev">&lsaquo;</a></nav>""";
+        Assert.Null(HtmlScraper.NextPagePath(last, Base));
+        Assert.Null(HtmlScraper.NextPagePath(Fixture("orders.html"), Base));
+        Assert.Null(HtmlScraper.NextPagePath("""<a rel="next" href="https://evil.example/x">next</a>""", Base));
+    }
+
     [Fact]
     public void Order_with_two_items_parses_ref_times_and_cancel_state()
     {

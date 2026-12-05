@@ -163,11 +163,27 @@ public sealed class TrybeClient(HttpClient http, TrybeSession session, ILogger? 
 
     public async Task<List<Order>> GetOrdersAsync(bool previous = false)
     {
-        var html = await GetHtmlAsync(previous ? "/my-account/orders?previous=true" : "/my-account/orders");
-        var ids = HtmlScraper.OrderIds(html);
-        // No order links is normal for a new account, but then the page should at least be the orders page.
-        if (ids.Count == 0 && !html.Contains("/my-account/orders", StringComparison.Ordinal))
-            _log.LogWarning("Scrape problem: /my-account/orders has no order links and doesn't look like the orders page");
+        // The list is paginated (5 orders a page); follow rel=next until the last page.
+        const int maxPages = 20;
+        var ids = new List<string>();
+        var seen = new HashSet<string>();
+        string? path = previous ? "/my-account/orders?previous=true" : "/my-account/orders";
+        for (var page = 1; path is not null; page++)
+        {
+            if (page > maxPages)
+            {
+                _log.LogWarning("Scrape problem: /my-account/orders has more than {Max} pages; ignoring the rest", maxPages);
+                break;
+            }
+            if (!seen.Add(path)) break; // a pagination loop
+            var html = await GetHtmlAsync(path);
+            var pageIds = HtmlScraper.OrderIds(html);
+            // No order links is normal for a new account, but then the page should at least be the orders page.
+            if (pageIds.Count == 0 && !html.Contains("/my-account/orders", StringComparison.Ordinal))
+                _log.LogWarning("Scrape problem: /my-account/orders has no order links and doesn't look like the orders page");
+            ids.AddRange(pageIds.Except(ids));
+            path = HtmlScraper.NextPagePath(html, BaseUri);
+        }
         var orders = await Task.WhenAll(ids.Select(async id =>
             HtmlScraper.ParseOrder(id, await GetHtmlAsync($"/my-account/orders/{id}"), _log)));
         return orders.ToList();
