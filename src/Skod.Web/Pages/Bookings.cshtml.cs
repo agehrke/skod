@@ -8,8 +8,6 @@ public class BookingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
 {
     TrybeAccess Trybe => field ??= trybeFactory.For(User.UserId());
 
-    [BindProperty(SupportsGet = true)] public bool Previous { get; set; }
-
     public List<BookingRowModel> Rows { get; private set; } = [];
     public int DuplicateCount { get; private set; }
     public string? Error { get; private set; }
@@ -18,7 +16,7 @@ public class BookingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
     {
         try
         {
-            Rows = await BuildRows(Previous);
+            Rows = await BuildRows();
             DuplicateCount = Rows.Count(r => r.Duplicate);
         }
         catch (Exception e) when (e is TrybeException or HttpRequestException or TaskCanceledException)
@@ -57,24 +55,22 @@ public class BookingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
         }
     }
 
-    async Task<List<BookingRowModel>> BuildRows(bool previous)
+    /// <summary>Today's bookings (including ones already over) and everything after.</summary>
+    async Task<List<BookingRowModel>> BuildRows()
     {
-        var now = Clock.Now;
-        var items = (await Trybe.GetOrdersAsync(previous))
+        var today = Clock.Today;
+        var items = (await Trybe.GetOrdersAsync())
             .SelectMany(o => o.Items)
-            .Where(i => previous ? i.EndTime is null || i.EndTime <= now : i.EndTime is null || i.EndTime > now)
+            .Where(i => i.Time is not { } t || Clock.LocalDate(t) >= today)
+            .OrderBy(i => i.Time ?? DateTimeOffset.MaxValue)
+            .ThenBy(i => i.IsCancelled)
             .ToList();
-        items = previous
-            ? items.OrderByDescending(i => i.Time ?? DateTimeOffset.MinValue).ToList()
-            : items.OrderBy(i => i.Time ?? DateTimeOffset.MaxValue).ThenBy(i => i.IsCancelled).ToList();
 
-        var duplicates = previous
-            ? []
-            : items.Where(i => !i.IsCancelled)
-                .GroupBy(i => (i.OfferingId, i.Time))
-                .Where(g => g.Count() > 1)
-                .SelectMany(g => g.Select(i => i.ItemId))
-                .ToHashSet();
+        var duplicates = items.Where(i => !i.IsCancelled)
+            .GroupBy(i => (i.OfferingId, i.Time))
+            .Where(g => g.Count() > 1)
+            .SelectMany(g => g.Select(i => i.ItemId))
+            .ToHashSet();
 
         return items.Select(i => new BookingRowModel(i, duplicates.Contains(i.ItemId))).ToList();
     }
@@ -83,7 +79,7 @@ public class BookingsModel(TrybeAccessFactory trybeFactory, ScheduleCache schedu
         await FindRow(item) is { } row ? Partial("_BookingRow", shape(row)) : Gone();
 
     async Task<BookingRowModel?> FindRow(string itemId) =>
-        (await BuildRows(previous: false)).FirstOrDefault(r => r.Item.ItemId == itemId);
+        (await BuildRows()).FirstOrDefault(r => r.Item.ItemId == itemId);
 
     ContentResult Gone() => Content("""<li class="row"><p class="msg msg-error">This booking is no longer listed. Reload the page.</p></li>""", "text/html");
 }

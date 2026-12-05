@@ -4,7 +4,7 @@
     var name = Fmt.ClassName(i.Name);
     var target = "#" + Model.DomId;
 }
-<li id="@Model.DomId" class="row @(i.IsCancelled ? "is-cancelled" : "") @(Model.Duplicate ? "is-duplicate" : "")">
+<li id="@Model.DomId" class="row @(i.IsCancelled ? "is-cancelled" : "") @(Model.Duplicate ? "is-duplicate" : "") @(i.EndTime <= Clock.Now ? "is-started" : "")">
     <div class="row-main">
         <div class="time time-dated">
             @if (i.Time is { } t)
