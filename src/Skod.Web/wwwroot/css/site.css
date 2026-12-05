@@ -241,7 +241,9 @@ input:focus { outline: 2px solid var(--accent); outline-offset: 1px; }
     font-variant-numeric: tabular-nums;
     font-size: 1.05rem;
 }
-.time small, .time .small { font-weight: 500; color: var(--muted); font-size: .72rem; }
+.time small, .time .small { font-weight: 500; color: var(--muted); font-size: .72rem; white-space: nowrap; }
+/* Booking rows show a date ("Wed 28/12") above the time; size the column for the widest one so rows line up. */
+.time-dated { flex-basis: 4.2rem; }
 
 .info { flex: 1; min-width: 0; }
 .name { font-weight: 600; overflow-wrap: anywhere; }

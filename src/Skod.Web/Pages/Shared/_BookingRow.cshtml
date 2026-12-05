@@ -6,7 +6,7 @@
 }
 <li id="@Model.DomId" class="row @(i.IsCancelled ? "is-cancelled" : "") @(Model.Duplicate ? "is-duplicate" : "")">
     <div class="row-main">
-        <div class="time">
+        <div class="time time-dated">
             @if (i.Time is { } t)
             {
                 <span class="small">@Fmt.Weekday(Clock.LocalDate(t)) @Clock.LocalDate(t).Day/@Clock.LocalDate(t).Month</span>
