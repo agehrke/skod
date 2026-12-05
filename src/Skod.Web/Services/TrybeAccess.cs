@@ -30,7 +30,7 @@ public sealed class TrybeAccessFactory(UserStore store, CredentialProtector prot
 /// </summary>
 public sealed class TrybeAccess
 {
-    public const int DaysAhead = 14;
+    public const int DaysAhead = 21;
     static readonly TimeSpan OrdersTtl = TimeSpan.FromMinutes(2);
     static readonly TimeSpan ProfileTtl = TimeSpan.FromMinutes(10);
 

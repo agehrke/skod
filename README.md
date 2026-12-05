@@ -37,7 +37,7 @@ Requires the .NET 10 SDK. Run the tests with `dotnet test`.
 dotnet run --project src/Skod.Web     # https://localhost:7180
 ```
 - Sign in with your Skodsborg email and password. Each person uses their own account.
-- **Schedule:** 14 days ahead, with places left, your bookings marked, search, and ★ Favourites and Free spots filters. Booking and joining a waitlist take two taps and ask for confirmation.
+- **Schedule:** 21 days ahead, with places left, your bookings marked, search, and ★ Favourites and Free spots filters. Booking and joining a waitlist take two taps and ask for confirmation.
 - **Bookings:** upcoming and previous bookings, with cancel or leave-waitlist buttons and duplicates flagged.
 - **Favourites:** star class types and instructors, and optionally show only favourites by default.
 - **Profile:** your name, email and phone from Skodsborg, read-only and never stored by the app (edit them on the official site), plus sign out.
